@@ -83,12 +83,13 @@ export const wires: ModuleUI<'wires'> = {
   ),
 
   Page: ({ page }) => {
-    const [count, setCount] = useState(3)
+    const counts = Object.keys(page).map(Number) // half a page has only two of them
+    const [count, setCount] = useState(counts[0]!)
     return (
       <>
         <h2>Combien de fils ?</h2>
         <div class="picker" role="group" aria-label="Nombre de fils">
-          {Object.keys(page).map(Number).map((n) => (
+          {counts.map((n) => (
             <button key={n} type="button" aria-pressed={n === count} onClick={() => setCount(n)}>{n}</button>
           ))}
         </div>

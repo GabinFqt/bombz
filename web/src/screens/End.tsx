@@ -1,9 +1,12 @@
 import { modules } from '../modules/registry'
 import type { Award, Fatal, RoomState } from '../net/protocol'
 import { isHost, send } from '../store'
-import { duration, plural } from '../text'
+import { summary } from '../progress'
+import { dayText, duration, levelName, plural } from '../text'
 import { BigButton, Eyes, PlayerFace } from '../ui/bits'
+import { ShareButton } from '../ui/ShareButton'
 import { Star } from './Home'
+import { dailyScore } from './LevelMenu'
 
 const AWARDS: Record<Award['kind'], (n: number) => [title: string, reason: string]> = {
   calm: (n) => ['sang-froid', `${plural(n, 'module')} sans une erreur sur ses pages`],
@@ -42,6 +45,9 @@ export function End({ room }: { room: RoomState }) {
             return <li key={a.kind}><PlayerFace player={player} mood="up" /><span><b>{player.name}, {title}</b>{reason}</span></li>
           })}
         </ul>
+        {room.streak > 1 && <p class="streak">{room.streak} bombes désamorcées d’affilée !</p>}
+        {result.level.date && <ShareButton label="Partager le résultat" text={`Bombz du ${dayText(result.level.date)} : ${dailyScore(summary(result))}.`} url={location.origin} />}
+        {result.won && room.level.id !== result.level.id && <p class="sum">Niveau suivant : {levelName(room.level)}</p>}
         {isHost.value ? (
           <BigButton tone={result.won ? 'red' : 'yellow'} onClick={() => send({ type: 'toLobby' })}>
             {next?.id === room.you ? 'À toi la bombe' : `Au tour de ${next?.name}`}

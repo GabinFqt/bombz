@@ -14,27 +14,29 @@ import (
 // for the defuser, their pages of the manual for an expert.
 
 type view struct {
-	Type     string         `json:"type"`
-	Code     string         `json:"code"`
-	Phase    Phase          `json:"phase"`
-	You      string         `json:"you"`
-	Host     string         `json:"host"`
-	Defuser  string         `json:"defuser"`
-	Players  []playerView   `json:"players"`
-	Mission  string         `json:"mission"`
-	Missions []game.Mission `json:"missions"`
-	Status   *statusView    `json:"status,omitempty"`
-	Bomb     *bombView      `json:"bomb,omitempty"`
-	Manual   []pageView     `json:"manual,omitempty"`
-	Result   *Result        `json:"result,omitempty"`
+	Type    string       `json:"type"`
+	Code    string       `json:"code"`
+	Phase   Phase        `json:"phase"`
+	You     string       `json:"you"`
+	Host    string       `json:"host"`
+	Defuser string       `json:"defuser"`
+	Players []playerView `json:"players"`
+	Level   game.Level   `json:"level"`
+	Levels  []game.Level `json:"levels,omitempty"` // only in the lobby
+	Streak  int          `json:"streak"`
+	Status  *statusView  `json:"status,omitempty"`
+	Bomb    *bombView    `json:"bomb,omitempty"`
+	Manual  []pageView   `json:"manual,omitempty"`
+	Glitch  *glitch      `json:"glitch,omitempty"`
+	Result  *Result      `json:"result,omitempty"`
 }
 
 type playerView struct {
-	ID     string      `json:"id"`
-	Name   string      `json:"name"`
-	Color  int         `json:"color"`
-	Online bool        `json:"online"`
-	Pages  []game.Kind `json:"pages,omitempty"`
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	Color  int       `json:"color"`
+	Online bool      `json:"online"`
+	Pages  []pageRef `json:"pages,omitempty"`
 }
 
 type statusView struct {
@@ -57,12 +59,13 @@ type slotView struct {
 }
 
 type pageView struct {
-	Kind game.Kind `json:"kind"`
-	Page any       `json:"page"`
+	pageRef
+	Page any `json:"page"`
 }
 
 // Result sums a finished game up, for everybody.
 type Result struct {
+	Level  game.Level `json:"level"` // the one just played
 	Won    bool       `json:"won"`
 	LeftMs int64      `json:"leftMs"`
 	Lives  int        `json:"lives"`
@@ -86,7 +89,11 @@ type award struct {
 func (r *Room) broadcast() {
 	base := view{
 		Type: "state", Code: r.Code, Phase: r.phase, Host: r.host.id(), Defuser: r.defuser.id(),
-		Mission: r.mission.ID, Missions: game.Missions, Result: r.result,
+		Level: r.level, Streak: r.streak, Glitch: r.glitch, Result: r.result,
+	}
+	if r.phase == Lobby {
+		daily, _ := game.Daily(r.now())
+		base.Levels = append(slices.Clone(game.Levels), daily)
 	}
 	for _, p := range r.players {
 		base.Players = append(base.Players, playerView{p.ID, p.name, p.color, p.conn != nil, p.pages})
@@ -107,8 +114,8 @@ func (r *Room) broadcast() {
 			if p == r.defuser {
 				v.Bomb = r.bombView()
 			}
-			for _, kind := range p.pages {
-				v.Manual = append(v.Manual, pageView{kind, r.bomb.Manual.Page(kind)})
+			for _, ref := range p.pages {
+				v.Manual = append(v.Manual, pageView{ref, r.page(ref)})
 			}
 		}
 		message, err := json.Marshal(v)
@@ -138,7 +145,8 @@ func (r *Room) bombView() *bombView {
 func (r *Room) newResult() *Result {
 	b := r.bomb
 	res := &Result{
-		Won: b.State == game.Defused, LeftMs: b.Clock.Left(r.now()).Milliseconds(),
+		Level: r.level,
+		Won:   b.State == game.Defused, LeftMs: b.Clock.Left(r.now()).Milliseconds(),
 		Lives: game.MaxStrikes - b.Strikes, Solved: b.SolvedCount(), Total: len(b.Slots), Awards: r.awards(),
 	}
 	if b.Fatal >= 0 {
@@ -155,7 +163,7 @@ func (r *Room) awards() []award {
 	for _, p := range r.players {
 		clean, strikes := 0, 0
 		for _, s := range r.bomb.Slots {
-			if !slices.Contains(p.pages, s.Module.Kind()) {
+			if !p.reads(s.Module.Kind()) {
 				continue
 			}
 			strikes += s.Strikes

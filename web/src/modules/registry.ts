@@ -6,6 +6,7 @@ import { disco } from './disco'
 import { glyphs } from './glyphs'
 import { maze } from './maze'
 import { mixup } from './mixup'
+import { relay } from './relay'
 import { safe } from './safe'
 import { suspect } from './suspect'
 import { wires } from './wires'
@@ -25,4 +26,4 @@ export type ModuleUI<K extends Kind> = {
 }
 
 /** To add a module: write its file here, and its rules in backend/internal/game. */
-export const modules: { [K in Kind]: ModuleUI<K> } = { wires, button, glyphs, mixup, maze, suspect, disco, safe, cocktail }
+export const modules: { [K in Kind]: ModuleUI<K> } = { wires, button, glyphs, mixup, maze, suspect, disco, safe, cocktail, relay }

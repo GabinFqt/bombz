@@ -64,6 +64,7 @@ func (tb *table) do(i int, c Command) { tb.room.Handle(tb.seats[i], c) }
 
 // startWith starts games until the bomb has a module of that kind.
 func (tb *table) startWith(kind game.Kind) (slot int) {
+	tb.do(0, Command{Type: "setLevel", Level: "3-3"})
 	for {
 		tb.do(0, Command{Type: "start"})
 		slot = slices.IndexFunc(tb.room.bomb.Slots, func(s *game.Slot) bool { return s.Module.Kind() == kind })
@@ -89,8 +90,8 @@ func TestRolesSeeOnlyTheirSide(t *testing.T) {
 		}
 		pages += len(e.Manual)
 	}
-	if want := len(tb.room.bomb.Kinds()); pages != want {
-		t.Errorf("%d pages dealt, want %d", pages, want)
+	if pages < 3 {
+		t.Errorf("%d pages dealt, want one each at least", pages)
 	}
 	for i, c := range tb.conns {
 		for j, token := range tb.tokens {
@@ -130,16 +131,15 @@ func TestReconnectingKeepsTheRole(t *testing.T) {
 
 func TestOnlyTheRightPlayerCommands(t *testing.T) {
 	tb := sit(t, 3)
-	tb.do(1, Command{Type: "setMission", Mission: "panic"})
+	tb.do(1, Command{Type: "setLevel", Level: "5-3"})
 	tb.do(1, Command{Type: "setDefuser", Player: tb.seats[1].ID})
 	tb.do(1, Command{Type: "start"})
-	if s := tb.conns[1].state(t); s.Phase != Lobby || s.Mission != "calm" || s.Defuser != tb.seats[0].ID {
+	if s := tb.conns[1].state(t); s.Phase != Lobby || s.Level.ID != "1-1" || s.Defuser != tb.seats[0].ID {
 		t.Fatalf("a guest changed the room: %+v", s)
 	}
-	tb.do(0, Command{Type: "setMission", Mission: "panic"})
 	tb.do(0, Command{Type: "setDefuser", Player: tb.seats[2].ID})
 	slot := tb.startWith(game.KindWires)
-	if s := tb.conns[2].state(t); s.Phase != Playing || len(s.Bomb.Slots) != 6 {
+	if s := tb.conns[2].state(t); s.Phase != Playing || len(s.Bomb.Slots) != 5 {
 		t.Fatal("the host must be able to set the game up")
 	}
 	// Only one wire is right: cutting two would give a strike.
@@ -181,9 +181,9 @@ func TestTheGameEndsAndTheBombMovesOn(t *testing.T) {
 func TestTimeRunsOutByItself(t *testing.T) {
 	tb := sit(t, 2)
 	tb.hub.now, tb.room.now = time.Now, time.Now
-	tb.room.mission.Limit = 50 * time.Millisecond
+	tb.room.level.Seconds = 1
 	tb.do(0, Command{Type: "start"})
-	for range 100 {
+	for range 200 {
 		if s := tb.conns[1].state(t); s.Phase == Ended {
 			if s.Result.Won || s.Result.LeftMs != 0 {
 				t.Errorf("result %+v", s.Result)
@@ -228,11 +228,133 @@ func TestNamesAreCleaned(t *testing.T) {
 	}
 }
 
+// Every module must be explained in full, whatever the number of experts.
+func TestPagesAreDealtInFull(t *testing.T) {
+	for experts := 1; experts <= 7; experts++ {
+		for _, level := range []string{"1-1", "2-3", "5-3"} {
+			tb := sit(t, experts+1)
+			tb.do(0, Command{Type: "setLevel", Level: level})
+			tb.do(0, Command{Type: "start"})
+			got := map[pageRef]bool{}
+			for i, p := range tb.seats[1:] {
+				if len(p.pages) == 0 {
+					t.Errorf("%s: expert %d of %d has nothing to read", level, i+1, experts)
+				}
+				halves := map[game.Kind]int{}
+				for _, ref := range p.pages {
+					got[ref] = true
+					halves[ref.Kind]++
+					if ref.Half > 0 && experts == 1 {
+						t.Errorf("%s: an expert alone got half a %s page", level, ref.Kind)
+					}
+				}
+				for k, n := range halves {
+					if n > 1 {
+						t.Errorf("%s: one expert of %d has both halves of %s", level, experts, k)
+					}
+				}
+			}
+			for _, k := range tb.room.bomb.Kinds() {
+				if !got[pageRef{Kind: k}] && !(got[pageRef{k, 1}] && got[pageRef{k, 2}]) {
+					t.Errorf("%s: %d experts do not have the whole %s page", level, experts, k)
+				}
+			}
+		}
+	}
+}
+
+func TestGlitchesComeAndGo(t *testing.T) {
+	for _, experts := range []int{1, 3} {
+		tb := sit(t, experts+1)
+		tb.do(0, Command{Type: "setLevel", Level: "4-1"})
+		tb.do(0, Command{Type: "start"})
+		// move plays what the timer does, at a chosen time.
+		move := func(at time.Duration) *glitch {
+			tb.room.mu.Lock()
+			defer tb.room.mu.Unlock()
+			tb.time = tb.room.started.Add(at)
+			tb.room.settle()
+			tb.room.broadcast()
+			return tb.room.glitch
+		}
+		tb.room.bomb.Glitches = []game.Glitch{
+			{Kind: game.GlitchSoot, At: 10 * time.Second}, {Kind: game.GlitchClock, At: 20 * time.Second}, {Kind: game.GlitchSwap, At: 50 * time.Second},
+		}
+		if g := move(9 * time.Second); g != nil {
+			t.Fatalf("too early: %+v", g)
+		}
+		if g := move(10 * time.Second); g == nil || g.Kind != game.GlitchSoot || g.Player != tb.seats[0].ID {
+			t.Fatalf("soot must hit the defuser: %+v", g)
+		}
+		if g := move(25 * time.Second); g.Kind != game.GlitchSoot {
+			t.Error("a glitch must wait for the end of the one before")
+		}
+		tb.do(1, Command{Type: "wipe"})
+		if tb.conns[1].state(t).Glitch == nil {
+			t.Error("only the player concerned can wipe")
+		}
+		tb.do(0, Command{Type: "wipe"})
+		if g := tb.conns[1].state(t).Glitch; g == nil || g.Kind != game.GlitchClock {
+			t.Errorf("the late glitch must follow: %+v", g)
+		}
+		if g := move(46 * time.Second); g != nil {
+			t.Errorf("the clock must be back: %+v", g)
+		}
+		before := make([]*Player, 0, experts)
+		pages := map[*Player][]pageRef{}
+		for _, p := range tb.seats[1:] {
+			before, pages[p] = append(before, p), p.pages
+		}
+		g := move(50 * time.Second)
+		if experts == 1 {
+			if g.Kind != game.GlitchCoffee || g.Player != before[0].ID {
+				t.Errorf("an expert alone gets coffee instead: %+v", g)
+			}
+			continue
+		}
+		changed := 0
+		for _, p := range before {
+			if !slices.Equal(p.pages, pages[p]) {
+				changed++
+			}
+		}
+		if g.Kind != game.GlitchSwap || changed != 2 {
+			t.Errorf("%+v changed the pages of %d experts, want 2", g, changed)
+		}
+	}
+}
+
+func TestWinningLeadsToTheNextLevel(t *testing.T) {
+	tb := sit(t, 2)
+	finish := func(state game.State) view {
+		tb.do(0, Command{Type: "start"})
+		tb.room.mu.Lock()
+		tb.room.bomb.State = state
+		tb.room.settle()
+		tb.room.broadcast()
+		tb.room.mu.Unlock()
+		s := tb.conns[0].state(t)
+		tb.do(0, Command{Type: "toLobby"})
+		tb.do(0, Command{Type: "setDefuser", Player: tb.seats[0].ID})
+		return s
+	}
+	for i, c := range []struct {
+		state  game.State
+		played string
+		next   string
+		streak int
+	}{{game.Defused, "1-1", "1-2", 1}, {game.Defused, "1-2", "1-3", 2}, {game.Exploded, "1-3", "1-3", 0}} {
+		if s := finish(c.state); s.Result.Level.ID != c.played || s.Level.ID != c.next || s.Streak != c.streak {
+			t.Errorf("game %d: played %s, next %s, streak %d, want %+v", i+1, s.Result.Level.ID, s.Level.ID, s.Streak, c)
+		}
+	}
+}
+
 // Meant for go test -race: the old server changed bombs without any lock.
 func TestConcurrentUse(t *testing.T) {
 	tb := sit(t, 4)
 	tb.room.now = time.Now
-	tb.do(0, Command{Type: "setMission", Mission: "panic"})
+	tb.do(0, Command{Type: "setLevel", Level: "5-3"})
 	var wg sync.WaitGroup
 	for i := range 4 {
 		wg.Add(1)

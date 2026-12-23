@@ -1,9 +1,9 @@
 // French wording shared by several screens.
-import type { ButtonColor, Direction, EdgeTest, Kind, WireColor } from './net/protocol'
+import type { ButtonColor, Direction, EdgeTest, Kind, Level, WireColor } from './net/protocol'
 
 export const kindName: Record<Kind, string> = {
   wires: 'Fils', button: 'Bouton', glyphs: 'Gribouillis', mixup: 'Malentendu',
-  maze: 'Labyrinthe', suspect: 'Portrait-robot', disco: 'Disco', safe: 'Coffre-fort', cocktail: 'Cocktail',
+  maze: 'Labyrinthe', suspect: 'Portrait-robot', disco: 'Disco', safe: 'Coffre-fort', cocktail: 'Cocktail', relay: 'Relais',
 }
 
 export const colorName: Record<WireColor | ButtonColor, string> = {
@@ -21,7 +21,13 @@ export const edgeText: Record<EdgeTest, string> = {
 
 export const directionText: Record<Direction, string> = { up: 'en haut', down: 'en bas', left: 'à gauche', right: 'à droite' }
 
-export const missionName: Record<string, string> = { calm: 'Tranquille', tense: 'Tendu', panic: 'Panique' }
+export const chapters = [
+  { title: 'Apprentis démineurs', text: 'Des modules simples, pour prendre le coup de main.' },
+  { title: 'Ça se corse', text: 'De nouveaux modules, où il faut vraiment s’écouter.' },
+  { title: 'Sueurs froides', text: 'De la mémoire, du doigté et plus de modules.' },
+  { title: 'Rien ne va plus', text: 'Des pannes en pleine partie : suie, café, chrono en rade, pages échangées.' },
+  { title: 'Panique totale', text: 'Le manuel est coupé en deux et le chrono accélère à chaque erreur.' },
+]
 
 export const ordinal = (n: number) => (n === 1 ? '1er' : `${n}e`)
 export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
@@ -30,4 +36,16 @@ export function duration(ms: number) {
   const s = Math.ceil(ms / 1000)
   const minutes = Math.floor(s / 60)
   return minutes ? `${minutes} min ${String(s % 60).padStart(2, '0')}` : plural(s, 'seconde')
+}
+
+const minutes = (seconds: number) => (seconds % 60 ? `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}` : `${seconds / 60} min`)
+
+export const levelText = (l: Level) => [plural(l.modules, 'module'), minutes(l.seconds), ...(l.glitches ? [plural(l.glitches, 'panne')] : [])]
+
+export const dayText = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+
+export function levelName({ id, date }: Level) {
+  if (date) return `Bombe du ${dayText(date)}`
+  if (id === 'custom') return 'Bombe sur mesure'
+  return `${id} ${chapters[Number(id[0]) - 1]?.title ?? ''}`
 }

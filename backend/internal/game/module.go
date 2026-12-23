@@ -22,10 +22,13 @@ const (
 	KindDisco    Kind = "disco"
 	KindSafe     Kind = "safe"
 	KindCocktail Kind = "cocktail"
+	KindRelay    Kind = "relay"
 )
 
 // Kinds lists every kind, in manual page order.
-var Kinds = []Kind{KindWires, KindButton, KindGlyphs, KindMixup, KindMaze, KindSuspect, KindDisco, KindSafe, KindCocktail}
+var Kinds = []Kind{
+	KindWires, KindButton, KindGlyphs, KindSuspect, KindMixup, KindMaze, KindSafe, KindRelay, KindDisco, KindCocktail,
+}
 
 // Result is what an action did to a module.
 type Result int
@@ -81,6 +84,8 @@ func newModule(kind Kind, m *Manual, edge Edgework, rng *rand.Rand) Module {
 		return newSafe(m.Safe, edge, rng)
 	case KindCocktail:
 		return newCocktail(m.Cocktail, edge, rng)
+	case KindRelay:
+		return newRelay(m.Relay, edge, rng)
 	}
 	panic("game: unknown module kind " + string(kind))
 }

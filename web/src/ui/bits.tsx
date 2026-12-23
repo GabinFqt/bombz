@@ -54,6 +54,11 @@ const ICONS = {
   close: 'M5 5l14 14M19 5 5 19',
   left: 'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10',
   right: 'M15 5l5 5-5 5M20 10H10a5 5 0 0 0 0 10',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  help: 'M8 8.5a4 4 0 1 1 5.5 3.7c-1 .5-1.5 1-1.5 2.3M12 19v.1',
+  loud: 'M4 10v4h4l5 4V6l-5 4zM17 9c2 2 2 4 0 6',
+  mute: 'M4 10v4h4l5 4V6l-5 4zM17 10l4 4M21 10l-4 4',
   up: 'M4 15l8-8 8 8',
   down: 'M4 9l8 8 8-8',
 }

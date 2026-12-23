@@ -240,6 +240,25 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 				}
 			}
 		}
+	case KindRelay:
+		p := recode[RelayPage](e.t, page)
+		for round := range 2 {
+			glyph := recode[struct{ Glyph Glyph }](e.t, m.View()).Glyph
+			for _, c := range p.Codes {
+				for _, pattern := range p.Patterns {
+					if c.Glyph != glyph || pattern.Name != c.Name {
+						continue
+					}
+					for i := range pattern.Up {
+						if e.edgeOK(string(p.Invert)) {
+							pattern.Up[i] = !pattern.Up[i]
+						}
+					}
+					up, _ := json.Marshal(pattern.Up)
+					act(`{"round":%d,"up":%s}`, round, up)
+				}
+			}
+		}
 	case KindCocktail:
 		name := recode[struct{ Name string }](e.t, m.View()).Name
 		p := recode[CocktailPage](e.t, page)
@@ -260,7 +279,7 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 // The old game had bombs that struck players who followed the manual.
 func TestFollowingTheManualAlwaysDefuses(t *testing.T) {
 	for seed := range uint64(5000) {
-		b := NewBomb(seed, Missions[seed%uint64(len(Missions))], t0)
+		b := NewBomb(seed, Levels[seed%uint64(len(Levels))], t0)
 		e, now := expert{t, b, b.Edgework}, t0
 		for i, s := range b.Slots {
 			if now = e.solve(i, now); !s.Solved || b.Strikes > 0 {
@@ -273,16 +292,78 @@ func TestFollowingTheManualAlwaysDefuses(t *testing.T) {
 	}
 }
 
-func TestMissionsGiveTheirModuleCount(t *testing.T) {
-	for _, m := range Missions {
-		if got := len(NewBomb(1, m, t0).Slots); got != m.Modules {
-			t.Errorf("%s: %d modules, want %d", m.ID, got, m.Modules)
+func TestLevelsDrawTheirModules(t *testing.T) {
+	for _, l := range Levels {
+		for seed := range uint64(50) {
+			b := NewBomb(seed, l, t0)
+			kinds, fresh := b.Kinds(), 0
+			for _, k := range kinds {
+				if !slices.Contains(l.Kinds, k) {
+					t.Fatalf("%s: a %s module does not belong there", l.ID, k)
+				}
+				if slices.Contains(l.Fresh, k) {
+					fresh++
+				}
+			}
+			if len(kinds) != l.Modules || len(b.Glitches) != l.Glitches || fresh < min(len(l.Fresh), (l.Modules+1)/2) {
+				t.Fatalf("%s: %d kinds, %d of them new, %d glitches", l.ID, len(kinds), fresh, len(b.Glitches))
+			}
+		}
+	}
+}
+
+func TestCustomLevelsAreMadeValid(t *testing.T) {
+	l, ok := Custom(Level{Modules: 99, Seconds: -5, Glitches: 50, Kinds: []Kind{"nope", KindWires, KindWires}})
+	if !ok || l.ID != CustomID || l.Modules != 6 || l.Seconds != 60 || l.Glitches != 4 || len(l.Kinds) != 1 {
+		t.Fatalf("got %+v", l)
+	}
+	if got := len(NewBomb(1, l, t0).Slots); got != 6 {
+		t.Errorf("%d modules, want 6 of the only kind", got)
+	}
+	if _, ok := Custom(Level{Kinds: []Kind{"nope"}}); ok {
+		t.Error("a level without modules was accepted")
+	}
+}
+
+func TestTheDailyBombIsTheSameForEverybody(t *testing.T) {
+	see := func(now time.Time) string {
+		l, seed := Daily(now)
+		b := NewBomb(seed, l, now)
+		out := fmt.Sprintf("%+v %+v", b.Edgework, b.Glitches)
+		for _, s := range b.Slots {
+			view, _ := json.Marshal(s.Module.View())
+			page, _ := json.Marshal(b.Manual.Page(s.Module.Kind()))
+			out += string(view) + string(page)
+		}
+		return out
+	}
+	if see(t0) != see(t0.Add(23*time.Hour)) {
+		t.Error("the bomb changed during the day")
+	}
+	if see(t0) == see(t0.Add(24*time.Hour)) {
+		t.Error("the bomb did not change on the next day")
+	}
+}
+
+func TestTwoHalvesMakeAPage(t *testing.T) {
+	m := NewBomb(1, Levels[0], t0).Manual
+	size := func(v any) int {
+		data, _ := json.Marshal(v)
+		return len(data)
+	}
+	for _, k := range Kinds {
+		a, b, whole := m.Half(k, 1), m.Half(k, 2), size(m.Page(k))
+		if a == nil {
+			continue
+		}
+		if size(a) >= whole || size(b) >= whole || size(a)+size(b) < whole {
+			t.Errorf("%s: halves of %d and %d bytes for a page of %d", k, size(a), size(b), whole)
 		}
 	}
 }
 
 func TestThreeStrikesExplode(t *testing.T) {
-	b := NewBomb(1, Missions[2], t0)
+	b := NewBomb(1, Level{Modules: 6, Seconds: 300, Kinds: Kinds}, t0)
 	b.Slots = []*Slot{{Module: &wiresModule{colors: make([]WireColor, 5), cut: make([]bool, 5), answer: 4}}}
 	for i := range 3 {
 		if r := b.Act(0, json.RawMessage(fmt.Sprintf(`{"wire":%d}`, i)), t0); r != Strike {
@@ -306,8 +387,8 @@ func TestClockSpeedsUpAndRunsOut(t *testing.T) {
 	if got := c.Until(t0.Add(30 * time.Second)); got != 10*time.Second {
 		t.Errorf("until %v, want 10s", got)
 	}
-	b := NewBomb(1, Missions[0], t0)
-	b.Tick(t0.Add(Missions[0].Limit))
+	b := NewBomb(1, Levels[0], t0)
+	b.Tick(t0.Add(time.Duration(Levels[0].Seconds) * time.Second))
 	if b.State != Exploded || b.Fatal != -1 {
 		t.Errorf("state %s, fatal %d after the time limit", b.State, b.Fatal)
 	}
@@ -339,11 +420,11 @@ func TestButtonJudgesTheHold(t *testing.T) {
 }
 
 func TestMalformedActionsAreIgnored(t *testing.T) {
-	b := NewBomb(3, Mission{Modules: len(Kinds), Limit: time.Minute}, t0)
+	b := NewBomb(3, Level{Modules: len(Kinds), Seconds: 60, Kinds: Kinds}, t0)
 	for i := range b.Slots {
 		for _, a := range []string{``, `null`, `{}`, `[]`, `{"wire":-1}`, `{"wire":99}`, `{"key":-1}`, `{"key":9}`, `{"round":0,"key":"NOPE"}`, `{"press":false}`,
 			`{"move":"nowhere"}`, `{"code":"12"}`, `{"color":"pink"}`, `{"restart":true}`, `{"turn":"left"}`, `{"turn":"up","number":1}`,
-			`{"turn":"left","number":12}`, `{"bottle":"beer","level":3}`, `{"bottle":"mint"}`, `{"bottle":"mint","level":11}`} {
+			`{"turn":"left","number":12}`, `{"bottle":"beer","level":3}`, `{"bottle":"mint"}`, `{"bottle":"mint","level":11}`, `{"round":0,"up":[true]}`} {
 			if r := b.Act(i, json.RawMessage(a), t0); r != Ignored {
 				t.Errorf("slot %d, action %q: %v, want ignored", i, a, r)
 			}

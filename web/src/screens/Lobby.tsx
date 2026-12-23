@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Player, RoomState } from '../net/protocol'
-import { isHost, leave, send } from '../store'
-import { missionName, plural } from '../text'
+import { muted, toggleSound } from '../sound'
+import { isHost, leave, openLayer, send } from '../store'
+import { levelName, levelText, plural } from '../text'
 import { BigButton, IconButton, PlayerFace } from '../ui/bits'
+import { ShareButton } from '../ui/ShareButton'
 
 export function Lobby({ room }: { room: RoomState }) {
   const host = isHost.value
@@ -27,18 +29,12 @@ export function Lobby({ room }: { room: RoomState }) {
           {room.players.map((p) => <PlayerCard key={p.id} player={p} room={room} />)}
         </ul>
         <p>{host ? 'Touche un joueur pour lui confier la bombe. ' : ''}Le manuel est partagé entre les autres.</p>
-        <h2>La mission</h2>
-        <fieldset class="missions" disabled={!host} aria-label="Mission">
-          {room.missions.map((m) => (
-            <label key={m.id} class={m.id === room.mission ? 'on' : ''}>
-              <input type="radio" name="mission" checked={m.id === room.mission} onChange={() => send({ type: 'setMission', mission: m.id })} />
-              <b>{missionName[m.id] ?? m.id}</b>
-              <span>{m.modules} modules</span>
-              <span>{m.seconds / 60} min</span>
-            </label>
-          ))}
-        </fieldset>
-        {room.missions.find((m) => m.id === room.mission)?.hurry && <p>Le chrono accélère à chaque erreur.</p>}
+        <h2>La bombe</h2>
+        <div class="chosen">
+          <div><b>{levelName(room.level)}</b><span>{levelText(room.level).join(', ')}</span></div>
+          {host && <button type="button" class="plain dark" onClick={() => openLayer('levels')}>Changer</button>}
+        </div>
+        {room.streak > 1 && <p class="streak">{room.streak} bombes désamorcées d’affilée. Continuez !</p>}
       </section>
       <footer>
         {host ? (
@@ -55,7 +51,6 @@ export function Lobby({ room }: { room: RoomState }) {
 }
 
 function Invitation({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false)
   const [qr, setQr] = useState({ path: '', size: 25 })
   const link = `${location.origin}/#${code}`
 
@@ -70,28 +65,19 @@ function Invitation({ code }: { code: string }) {
     return () => void (current = false)
   }, [link])
 
-  async function share() {
-    try {
-      if (navigator.share) return await navigator.share({ title: 'Bombz', text: `Rejoins ma partie de Bombz, code ${code}`, url: link })
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // The player closed the share sheet, or the browser refused: the code is on screen anyway.
-    }
-  }
-
   return (
     <header class="invitation">
       <div class="row">
         <IconButton icon="back" label="Quitter la partie" class="dark" onClick={leave} />
         <h1>Le salon</h1>
+        <IconButton icon={muted.value ? 'mute' : 'loud'} label={muted.value ? 'Activer le son' : 'Couper le son'} class="quiet" onClick={toggleSound} />
+        <IconButton icon="help" label="Comment on joue" class="quiet" onClick={() => openLayer('guide')} />
       </div>
       <div class="row">
         <div>
           <span>Code de la partie</span>
           <strong>{code}</strong>
-          <button type="button" class="plain dark" onClick={share}>{copied ? 'Lien copié' : 'Envoyer le lien'}</button>
+          <ShareButton label="Envoyer le lien" text={`Rejoins ma partie de Bombz, code ${code}`} url={link} />
         </div>
         <svg class="qr" viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} role="img" aria-label="QR code pour rejoindre la partie"><path d={qr.path} /></svg>
       </div>

@@ -4,7 +4,7 @@ import { Bomb3D } from '../bomb/Bomb3D'
 import { resetSpin } from '../bomb/useSpin'
 import { modules } from '../modules/registry'
 import type { RoomState, Slot, Status } from '../net/protocol'
-import { act, angry, closeModule, openSlot } from '../store'
+import { act, angry, closeLayer, openSlot } from '../store'
 import { kindName } from '../text'
 import { Face, IconButton, Strikes } from '../ui/bits'
 import { QuitButton } from '../ui/QuitButton'
@@ -36,7 +36,7 @@ function ModuleScreen({ slot, index, status }: { slot: Slot; index: number; stat
 
   useEffect(() => {
     if (!slot.solved) return
-    const timer = setTimeout(closeModule, 1300)
+    const timer = setTimeout(closeLayer, 1300)
     return () => clearTimeout(timer)
   }, [slot.solved])
 
@@ -46,8 +46,8 @@ function ModuleScreen({ slot, index, status }: { slot: Slot; index: number; stat
   return (
     <main class={`module ${mood === 'angry' ? 'shaking' : ''}`}>
       <header class="bar">
-        <IconButton icon="back" label="Revenir à la bombe" class="dark" onClick={closeModule} />
-        <Timer status={status} />
+        <IconButton icon="back" label="Revenir à la bombe" class="dark" onClick={closeLayer} />
+        <Timer status={status} ticking />
         <Strikes count={status.strikes} />
       </header>
       <h1>{kindName[slot.kind]}</h1>

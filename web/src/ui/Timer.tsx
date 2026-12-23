@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status } from '../net/protocol'
-import { receivedAt } from '../store'
+import { sound } from '../sound'
+import { receivedAt, room } from '../store'
 
 const SEGMENTS = {
   a: '5,2 23,2 19,7 9,7', b: '25,4 25,22 20,19 20,9', c: '25,26 25,44 20,39 20,29', d: '5,46 23,46 19,41 9,41',
@@ -8,10 +9,10 @@ const SEGMENTS = {
 }
 const DIGITS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg']
 
-const Digit = ({ x, value }: { x: number; value: number }) => (
+const Digit = ({ x, value }: { x: number; value: number | null }) => (
   <g transform={`translate(${x})`}>
     {Object.entries(SEGMENTS).map(([name, points]) => (
-      <polygon key={name} points={points} class={DIGITS[value]!.includes(name) ? 'lit' : ''} />
+      <polygon key={name} points={points} class={(value === null ? 'g' : DIGITS[value]!).includes(name) ? 'lit' : ''} />
     ))}
   </g>
 )
@@ -24,7 +25,7 @@ function read(status: Status) {
 }
 
 /** The countdown. It only redraws when the seconds change. */
-export function Timer({ status }: { status: Status }) {
+export function Timer({ status, ticking = false }: { status: Status; ticking?: boolean }) {
   const [, redraw] = useState(0)
   const { seconds, next } = read(status)
   useEffect(() => {
@@ -32,16 +33,24 @@ export function Timer({ status }: { status: Status }) {
     const timer = setTimeout(() => redraw((n) => n + 1), Math.max(next, 0) + 5)
     return () => clearTimeout(timer)
   })
+  // Not on the first render: opening a module must not add a tick.
+  const last = useRef(seconds)
+  useEffect(() => {
+    if (ticking && last.current !== seconds) sound.tick(seconds, status.rate)
+    last.current = seconds
+  }, [seconds])
+  const broken = room.value?.glitch?.kind === 'clock'
+  const show = (digit: number) => (broken ? null : digit)
   const minutes = Math.floor(seconds / 60)
   const rest = seconds % 60
   return (
-    <div class={`timer ${seconds <= 30 ? 'urgent' : ''}`}>
-      <svg viewBox="0 0 106 48" role="img" aria-label={`Temps restant ${minutes} min ${rest} s`}>
-        <Digit x={0} value={minutes} />
+    <div class={`timer ${seconds <= 30 && !broken ? 'urgent' : ''}`}>
+      <svg viewBox="0 0 106 48" role="img" aria-label={broken ? 'Chrono en panne' : `Temps restant ${minutes} min ${rest} s`}>
+        <Digit x={0} value={show(minutes)} />
         <rect x="34" y="13" width="6" height="6" class="lit" />
         <rect x="34" y="30" width="6" height="6" class="lit" />
-        <Digit x={46} value={Math.floor(rest / 10)} />
-        <Digit x={78} value={rest % 10} />
+        <Digit x={46} value={show(Math.floor(rest / 10))} />
+        <Digit x={78} value={show(rest % 10)} />
       </svg>
     </div>
   )

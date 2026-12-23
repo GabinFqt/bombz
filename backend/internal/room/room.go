@@ -54,29 +54,32 @@ type Player struct {
 	color int
 	conn  Conn
 	gone  time.Time // when conn was lost
-	pages []game.Kind
+	pages []pageRef
 }
 
 // Room is safe for concurrent use.
 type Room struct {
 	Code string
 
-	mu      sync.Mutex
-	phase   Phase
-	mission game.Mission
-	players []*Player
-	host    *Player
-	defuser *Player
-	bomb    *game.Bomb
-	started time.Time
-	expiry  *time.Timer
-	result  *Result
-	idle    time.Time // since when nobody is connected, zero if somebody is
-	now     func() time.Time
+	mu       sync.Mutex
+	phase    Phase
+	level    game.Level
+	streak   int // bombs defused in a row
+	players  []*Player
+	host     *Player
+	defuser  *Player
+	bomb     *game.Bomb
+	started  time.Time
+	expiry   *time.Timer
+	result   *Result
+	glitch   *glitch   // in progress, or nil
+	glitches int       // how many have started
+	idle     time.Time // since when nobody is connected, zero if somebody is
+	now      func() time.Time
 }
 
 func newRoom(code string, now func() time.Time) *Room {
-	return &Room{Code: code, phase: Lobby, mission: game.Missions[0], idle: now(), now: now}
+	return &Room{Code: code, phase: Lobby, level: game.Levels[0], idle: now(), now: now}
 }
 
 // Join adds a player and returns their secret token.
@@ -138,12 +141,13 @@ func (r *Room) Disconnect(p *Player, conn Conn) {
 
 // Command is a message from a player. Only the fields its type needs are set.
 type Command struct {
-	Type    string          `json:"type"`
-	Name    string          `json:"name"`
-	Player  string          `json:"player"`
-	Mission string          `json:"mission"`
-	Slot    int             `json:"slot"`
-	Action  json.RawMessage `json:"action"`
+	Type   string          `json:"type"`
+	Name   string          `json:"name"`
+	Player string          `json:"player"`
+	Level  string          `json:"level"`
+	Custom game.Level      `json:"custom"`
+	Slot   int             `json:"slot"`
+	Action json.RawMessage `json:"action"`
 }
 
 // Handle runs a command of p. Commands that p may not give now are ignored:
@@ -172,12 +176,15 @@ func (r *Room) run(p *Player, c Command) (changed bool) {
 		}
 		p.name = name
 		return true
-	case "setMission":
-		m, ok := game.FindMission(c.Mission)
+	case "setLevel":
+		l, ok := game.FindLevel(c.Level, r.now())
+		if c.Level == game.CustomID {
+			l, ok = game.Custom(c.Custom)
+		}
 		if !hostInLobby || !ok {
 			return false
 		}
-		r.mission = m
+		r.level = l
 		return true
 	case "setDefuser":
 		i := slices.IndexFunc(r.players, func(q *Player) bool { return q.ID == c.Player })
@@ -197,6 +204,8 @@ func (r *Room) run(p *Player, c Command) (changed bool) {
 		}
 		r.settle()
 		return true
+	case "wipe":
+		return r.wipe(p)
 	case "toLobby": // also stops a game in progress
 		if p != r.host || r.phase == Lobby {
 			return false
@@ -218,28 +227,32 @@ func (r *Room) start() bool {
 		}
 	}
 	r.started = r.now()
-	r.bomb = game.NewBomb(mathrand.Uint64(), r.mission, r.started)
-	// Deal the pages like cards, so that nobody has the whole manual alone.
-	kinds := r.bomb.Kinds()
-	for i := range max(len(experts), len(kinds)) {
-		e := experts[i%len(experts)]
-		e.pages = append(e.pages, kinds[i%len(kinds)])
+	seed := mathrand.Uint64()
+	if r.level.ID == game.DailyID {
+		r.level, seed = game.Daily(r.started) // the day may have changed since it was chosen
 	}
+	r.bomb = game.NewBomb(seed, r.level, r.started)
+	r.glitch, r.glitches = nil, 0
+	r.deal(experts)
 	r.phase = Playing
 	r.settle()
 	return true
 }
 
-// settle ends the game if the bomb is no longer armed, or else plans the
-// moment when its time will be over.
+// settle ends the game if the bomb is no longer armed, or else plans the next
+// moment when something happens by itself: a glitch, or the end of the time.
 func (r *Room) settle() {
 	if r.expiry != nil {
 		r.expiry.Stop()
 	}
 	now := r.now()
 	if r.bomb.Tick(now); r.bomb.State == game.Armed {
-		bomb := r.bomb
-		r.expiry = time.AfterFunc(bomb.Clock.Until(now)+time.Millisecond, func() {
+		r.runGlitches(now)
+		bomb, wait := r.bomb, r.bomb.Clock.Until(now)
+		if d, ok := r.nextGlitch(now); ok {
+			wait = min(wait, d)
+		}
+		r.expiry = time.AfterFunc(wait+time.Millisecond, func() {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			if r.phase == Playing && r.bomb == bomb {
@@ -249,8 +262,15 @@ func (r *Room) settle() {
 		})
 		return
 	}
+	if r.streak++; r.bomb.State != game.Defused {
+		r.streak = 0
+	}
 	r.result = r.newResult()
+	r.glitch = nil
 	r.phase = Ended
+	if r.result.Won {
+		r.level = r.level.Next()
+	}
 	r.rotateDefuser()
 }
 
@@ -280,6 +300,9 @@ func (r *Room) remove(p *Player) {
 		r.toLobby()
 	}
 	r.players = slices.DeleteFunc(r.players, func(q *Player) bool { return q == p })
+	if r.glitch != nil && r.glitch.Player == p.ID {
+		r.glitch = nil
+	}
 	if p.conn != nil {
 		p.conn.Close()
 		p.conn = nil

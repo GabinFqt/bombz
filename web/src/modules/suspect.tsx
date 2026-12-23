@@ -34,7 +34,7 @@ export const suspect: ModuleUI<'suspect'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Les douze suspects</h2>
+      <h2>Les suspects</h2>
       <p>Trouve qui est sur la bombe et donne son code. C’est une photocopie : la couleur ne t’aidera pas.</p>
       <ul class="suspects">
         {page.suspects.map((s) => (

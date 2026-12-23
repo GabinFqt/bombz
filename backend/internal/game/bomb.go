@@ -7,37 +7,6 @@ import (
 	"time"
 )
 
-// Mission is a level of difficulty.
-type Mission struct {
-	ID      string        `json:"id"`
-	Modules int           `json:"modules"`
-	Limit   time.Duration `json:"-"`
-	Seconds int           `json:"seconds"`
-	// Hurry makes the countdown run faster after each strike.
-	Hurry bool `json:"hurry"`
-}
-
-// Missions lists the levels, from the easiest to the hardest.
-var Missions = []Mission{
-	newMission("calm", 3, 5*time.Minute, false),
-	newMission("tense", 5, 6*time.Minute, false),
-	newMission("panic", 6, 5*time.Minute, true),
-}
-
-func newMission(id string, modules int, limit time.Duration, hurry bool) Mission {
-	return Mission{ID: id, Modules: modules, Limit: limit, Seconds: int(limit / time.Second), Hurry: hurry}
-}
-
-// FindMission returns the mission with that id.
-func FindMission(id string) (Mission, bool) {
-	for _, m := range Missions {
-		if m.ID == id {
-			return m, true
-		}
-	}
-	return Mission{}, false
-}
-
 // State is the outcome of a bomb.
 type State string
 
@@ -70,26 +39,26 @@ type Bomb struct {
 	Clock    Clock
 	// Fatal is the slot of the third strike, or -1.
 	Fatal int
+	// Glitches are planned, in order. It is up to the room to run them.
+	Glitches []Glitch
 
-	mission Mission
+	level Level
 }
 
 // NewBomb builds a bomb and its manual. The same seed gives the same bomb.
-func NewBomb(seed uint64, mission Mission, now time.Time) *Bomb {
+func NewBomb(seed uint64, level Level, now time.Time) *Bomb {
 	rng := rand.New(rand.NewPCG(seed, 0))
+	limit := time.Duration(level.Seconds) * time.Second
 	b := &Bomb{
 		Edgework: newEdgework(rng),
 		Manual:   newManual(rng),
 		State:    Armed,
-		Clock:    newClock(now, mission.Limit),
+		Clock:    newClock(now, limit),
 		Fatal:    -1,
-		mission:  mission,
+		Glitches: newGlitches(rng, level.Glitches, limit),
+		level:    level,
 	}
-	var kinds []Kind
-	for len(kinds) < mission.Modules { // every kind once before any repeats
-		kinds = append(kinds, sample(rng, Kinds, len(Kinds))...)
-	}
-	for _, kind := range kinds[:mission.Modules] {
+	for _, kind := range level.draw(rng) {
 		b.Slots = append(b.Slots, &Slot{Module: newModule(kind, b.Manual, b.Edgework, rng)})
 	}
 	return b
@@ -118,7 +87,7 @@ func (b *Bomb) Act(slot int, action json.RawMessage, now time.Time) Result {
 	case Strike:
 		s.Strikes++
 		b.Strikes++
-		if b.mission.Hurry {
+		if b.level.Hurry {
 			b.Clock.setRate(now, 1+hurryPerStrike*float64(b.Strikes))
 		}
 		if b.Strikes >= MaxStrikes {

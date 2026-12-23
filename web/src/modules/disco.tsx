@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ButtonColor } from '../net/protocol'
+import { sound } from '../sound'
 import { colorName, plural } from '../text'
 import { Rounds } from '../ui/bits'
 import type { ModuleUI } from './registry'
@@ -18,6 +19,7 @@ function useFlashes(flashes: ButtonColor[], playing: boolean) {
     let timer = setTimeout(on, 700)
     function on() {
       setLit(flashes[i]!)
+      sound.note(COLORS.indexOf(flashes[i]!))
       timer = setTimeout(off, ON_MS)
     }
     function off() {
@@ -46,7 +48,10 @@ export const disco: ModuleUI<'disco'> = {
         <Rounds done={view.done} total={view.rounds} />
         <div class="floor-tiles">
           {COLORS.map((color) => (
-            <button key={color} type="button" class={`${color} ${lit === color ? 'lit' : ''}`} onClick={() => act({ color })}>{colorName[color]}</button>
+            <button key={color} type="button" class={`${color} ${lit === color ? 'lit' : ''}`} onClick={() => {
+              sound.note(COLORS.indexOf(color))
+              act({ color })
+            }}>{colorName[color]}</button>
           ))}
         </div>
         <div class="disco-foot">

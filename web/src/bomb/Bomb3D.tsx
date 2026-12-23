@@ -58,11 +58,11 @@ export function Bomb3D({ slots, edgework, status }: Props) {
               <g transform="scale(1.15)"><Eyes mood={angry.value ? 'angry' : 'side'} /></g>
             </svg>
             <Side w={w} h={h} at={`translateZ(${d / 2}px)`} class="front">
-              <Timer status={status} />
+              <Timer status={status} ticking />
               {plates(0, front)}
             </Side>
             <Side w={w} h={h} at={`rotateY(180deg) translateZ(${d / 2}px)`} class="rear">
-              <p class="note">Tu croyais avoir fini ?</p>
+              <p class="note">{front < slots.length ? 'Tu croyais avoir fini ?' : 'Circulez, y a rien à voir.'}</p>
               {plates(front, slots.length)}
             </Side>
             <Side w={d} h={h} at={`rotateY(90deg) translateZ(${w / 2}px)`} class="flank"><Batteries w={d} h={h} count={edgework.batteries} /></Side>

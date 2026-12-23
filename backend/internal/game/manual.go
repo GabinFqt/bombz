@@ -14,12 +14,13 @@ type Manual struct {
 	Disco    DiscoPage
 	Safe     SafePage
 	Cocktail CocktailPage
+	Relay    RelayPage
 }
 
 func newManual(rng *rand.Rand) *Manual {
 	return &Manual{
 		newWiresPage(rng), newButtonPage(rng), newGlyphsPage(rng), newMixupPage(rng), newMazePage(rng),
-		newSuspectPage(rng), newDiscoPage(rng), newSafePage(rng), newCocktailPage(rng),
+		newSuspectPage(rng), newDiscoPage(rng), newSafePage(rng), newCocktailPage(rng), newRelayPage(rng),
 	}
 }
 
@@ -44,6 +45,49 @@ func (m *Manual) Page(kind Kind) any {
 		return m.Safe
 	case KindCocktail:
 		return m.Cocktail
+	case KindRelay:
+		return m.Relay
 	}
 	panic("game: no manual page for " + string(kind))
+}
+
+// Half returns one half of a page, 1 or 2, for two experts to share. It returns
+// nil for the pages that cannot be cut.
+func (m *Manual) Half(kind Kind, half int) any {
+	switch kind {
+	case KindWires:
+		page := WiresPage{}
+		for n, rules := range m.Wires {
+			if (n >= 5) == (half == 2) {
+				page[n] = rules
+			}
+		}
+		return page
+	case KindMixup:
+		return MixupPage{everyOther(m.Mixup.Entries, half)}
+	case KindMaze:
+		return MazePage{m.Maze.Size, everyOther(m.Maze.Plans, half)}
+	case KindSuspect:
+		return SuspectPage{everyOther(m.Suspect.Suspects, half)}
+	case KindSafe:
+		return SafePage{everyOther(m.Safe.Rows, half), m.Safe.LeftIfEven}
+	case KindCocktail:
+		page := m.Cocktail
+		page.Recipes = everyOther(page.Recipes, half)
+		return page
+	case KindRelay:
+		if half == 1 {
+			return RelayPage{Codes: m.Relay.Codes}
+		}
+		return RelayPage{Patterns: m.Relay.Patterns, Invert: m.Relay.Invert}
+	}
+	return nil
+}
+
+// everyOther deals xs in two, so that look-alikes end up on both sides.
+func everyOther[T any](xs []T, half int) (out []T) {
+	for i := half - 1; i < len(xs); i += 2 {
+		out = append(out, xs[i])
+	}
+	return out
 }
