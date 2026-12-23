@@ -24,7 +24,7 @@ export function Manual({ room }: { room: RoomState }) {
           <p class="advice" role="status">
             {defuser?.online ? `${defuser.name} voit la bombe, pas toi. Pose des questions.` : `${defuser?.name ?? 'Le démineur'} a perdu la connexion…`}
           </p>
-          <nav class="tabs" aria-label="Pages du manuel">
+          <nav class={`tabs ${manual.length > 4 ? 'many' : ''}`} aria-label="Pages du manuel">
             {manual.map(({ kind }, i) => (
               <button key={kind} type="button" aria-pressed={i === active} onClick={() => setActive(i)}>{kindName[kind]}</button>
             ))}

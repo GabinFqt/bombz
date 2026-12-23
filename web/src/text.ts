@@ -1,7 +1,10 @@
 // French wording shared by several screens.
-import type { ButtonColor, EdgeTest, Kind, WireColor } from './net/protocol'
+import type { ButtonColor, Direction, EdgeTest, Kind, WireColor } from './net/protocol'
 
-export const kindName: Record<Kind, string> = { wires: 'Fils', button: 'Bouton', glyphs: 'Gribouillis', word: 'Mot secret' }
+export const kindName: Record<Kind, string> = {
+  wires: 'Fils', button: 'Bouton', glyphs: 'Gribouillis', mixup: 'Malentendu',
+  maze: 'Labyrinthe', suspect: 'Portrait-robot', disco: 'Disco', safe: 'Coffre-fort', cocktail: 'Cocktail',
+}
 
 export const colorName: Record<WireColor | ButtonColor, string> = {
   red: 'rouge', white: 'blanc', blue: 'bleu', yellow: 'jaune', black: 'noir',
@@ -15,6 +18,8 @@ export const edgeText: Record<EdgeTest, string> = {
   lightOn: 'voyant allumé',
   lightOff: 'voyant éteint',
 }
+
+export const directionText: Record<Direction, string> = { up: 'en haut', down: 'en bas', left: 'à gauche', right: 'à droite' }
 
 export const missionName: Record<string, string> = { calm: 'Tranquille', tense: 'Tendu', panic: 'Panique' }
 

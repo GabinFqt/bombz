@@ -5,15 +5,21 @@ import type { ModuleUI } from './registry'
 import { ReadDown, Rules } from './Rules'
 
 function condition({ label, color, edge }: ButtonRule): string {
-  if (!label && !color) return 'Sinon'
-  const what = label ? `Il dit « ${label} »` : `Il est ${colorName[color!]}`
-  return `${what}${edge ? ` et ${edgeText[edge]}` : ''} ?`
+  if (!label && !color) return 'Dans tous les autres cas'
+  const what = label ? `Le mot est ${label}` : `Le bouton est ${colorName[color!]}`
+  return edge ? `${what} et ${edgeText[edge]}` : what
 }
+
+const RuleButton = ({ label, color }: ButtonRule) => (
+  <span class={`rule-button ${color ?? ''}`} aria-hidden="true">{label ?? (color ? '' : '…')}</span>
+)
+
+const Todo = ({ hold }: { hold: boolean }) => <b class={`todo ${hold ? 'hold' : ''}`}>{hold ? 'Garder appuyé' : 'Taper vite'}</b>
 
 const capitalized = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 
 export const button: ModuleUI<'button'> = {
-  hint: 'Lis le mot et la couleur avant de toucher à quoi que ce soit.',
+  hint: 'Dis le mot et la couleur du bouton. N’y touche pas avant la réponse !',
 
   // Stacked discs: the button really sticks out of the bomb.
   Mini: ({ view }) => (
@@ -51,18 +57,19 @@ export const button: ModuleUI<'button'> = {
         >
           {view.label}
         </button>
-        <div class={`strip ${view.strip ?? ''}`} aria-live="polite">{view.strip ? `Bande ${colorName[view.strip]}` : 'Bande éteinte'}</div>
+        <div class={`strip ${view.strip ?? ''}`} aria-live="polite">{view.strip ? `Bande ${colorName[view.strip]} : ne lâche pas !` : 'Bande éteinte'}</div>
       </div>
     )
   },
 
   Page: ({ page }) => (
     <>
-      <h2>Taper ou maintenir ?</h2>
+      <h2>Taper ou garder appuyé ?</h2>
+      <h3>1. Demande le mot et la couleur du bouton</h3>
       <ReadDown />
-      <Rules lines={page.rules.map((r) => ({ when: condition(r), then: r.hold ? 'Maintiens-le' : 'Tape-le vite' }))} />
-      <h3>Si on le maintient</h3>
-      <p>Une bande s’allume. Relâche quand le bon chiffre est quelque part sur le chrono.</p>
+      <Rules lines={page.rules.map((r) => ({ icon: <RuleButton {...r} />, when: condition(r), then: <Todo hold={r.hold} /> }))} />
+      <h3>2. Si on garde appuyé, demande la couleur de la bande</h3>
+      <p>On lâche quand le chrono affiche ce chiffre, à n’importe quelle place. Pour un 4 : à 4:17 comme à 2:43.</p>
       <ul class="release">
         {(Object.entries(page.release) as [ButtonColor, number][]).map(([color, digit]) => (
           <li key={color}><i class={color} />{capitalized(colorName[color])}<b>{digit}</b></li>
@@ -73,6 +80,6 @@ export const button: ModuleUI<'button'> = {
 
   explain: (a) =>
     a.hold
-      ? `Il fallait maintenir le bouton, puis le relâcher avec un ${a.digit} sur le chrono (bande : ${colorName[a.strip]}).`
-      : 'Il fallait juste taper le bouton, sans le maintenir.',
+      ? `Il fallait garder le bouton appuyé, puis le lâcher avec un ${a.digit} sur le chrono (bande : ${colorName[a.strip]}).`
+      : 'Il fallait juste taper le bouton et le lâcher aussitôt.',
 }

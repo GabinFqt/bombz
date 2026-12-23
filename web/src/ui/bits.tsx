@@ -50,6 +50,7 @@ export function Strikes({ count }: { count: number }) {
 const ICONS = {
   back: 'M15 4 7 12l8 8',
   go: 'M4 12h15M13 5l7 7-7 7',
+  next: 'M9 4l8 8-8 8',
   close: 'M5 5l14 14M19 5 5 19',
   left: 'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10',
   right: 'M15 5l5 5-5 5M20 10H10a5 5 0 0 0 0 10',
@@ -65,6 +66,13 @@ export const IconButton = ({ icon, label, type, class: extra = '', ...rest }: Ic
       <path d={ICONS[icon]} />
     </svg>
   </button>
+)
+
+/** How many rounds of a module are done. */
+export const Rounds = ({ done, total }: { done: number; total: number }) => (
+  <div class="rounds" role="img" aria-label={`Étapes réussies : ${done} sur ${total}`}>
+    {Array.from({ length: total }, (_, i) => <i key={i} class={i < done ? 'on' : ''} />)}
+  </div>
 )
 
 type BigButtonProps = { onClick?: () => void; disabled?: boolean; tone?: 'red' | 'yellow'; children: ComponentChildren }

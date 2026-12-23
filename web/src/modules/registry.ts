@@ -1,9 +1,14 @@
 import type { JSX } from 'preact'
 import type { Kind, Modules } from '../net/protocol'
 import { button } from './button'
+import { cocktail } from './cocktail'
+import { disco } from './disco'
 import { glyphs } from './glyphs'
+import { maze } from './maze'
+import { mixup } from './mixup'
+import { safe } from './safe'
+import { suspect } from './suspect'
 import { wires } from './wires'
-import { word } from './word'
 
 /** Everything the client needs to know about one kind of module. */
 export type ModuleUI<K extends Kind> = {
@@ -20,4 +25,4 @@ export type ModuleUI<K extends Kind> = {
 }
 
 /** To add a module: write its file here, and its rules in backend/internal/game. */
-export const modules: { [K in Kind]: ModuleUI<K> } = { wires, button, glyphs, word }
+export const modules: { [K in Kind]: ModuleUI<K> } = { wires, button, glyphs, mixup, maze, suspect, disco, safe, cocktail }

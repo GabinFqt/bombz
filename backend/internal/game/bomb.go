@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -19,8 +20,8 @@ type Mission struct {
 // Missions lists the levels, from the easiest to the hardest.
 var Missions = []Mission{
 	newMission("calm", 3, 5*time.Minute, false),
-	newMission("tense", 5, 5*time.Minute, false),
-	newMission("panic", 6, 4*time.Minute, true),
+	newMission("tense", 5, 6*time.Minute, false),
+	newMission("panic", 6, 5*time.Minute, true),
 }
 
 func newMission(id string, modules int, limit time.Duration, hurry bool) Mission {
@@ -94,6 +95,17 @@ func NewBomb(seed uint64, mission Mission, now time.Time) *Bomb {
 	return b
 }
 
+// Kinds lists the kinds of modules on the bomb, in manual page order: it says
+// which pages are needed, but not where the modules are.
+func (b *Bomb) Kinds() (out []Kind) {
+	for _, k := range Kinds {
+		if slices.ContainsFunc(b.Slots, func(s *Slot) bool { return s.Module.Kind() == k }) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Act applies an action of the defuser to the module in a slot.
 func (b *Bomb) Act(slot int, action json.RawMessage, now time.Time) Result {
 	b.Tick(now)
@@ -101,7 +113,7 @@ func (b *Bomb) Act(slot int, action json.RawMessage, now time.Time) Result {
 		return Ignored
 	}
 	s := b.Slots[slot]
-	result := s.Module.Act(action, Context{Now: now, Clock: b.Clock})
+	result := s.Module.Act(action, Context{Now: now, Clock: b.Clock, Strikes: b.Strikes})
 	switch result {
 	case Strike:
 		s.Strikes++

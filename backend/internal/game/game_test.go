@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -123,19 +124,135 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 		if found != 1 {
 			e.t.Fatalf("%d columns contain %v, want 1", found, keys)
 		}
-	case KindWord:
-		wheels := recode[struct{ Wheels []string }](e.t, m.View()).Wheels
-		var found []string
-		for _, w := range recode[struct{ Words []string }](e.t, page).Words {
-			if strings.Contains(wheels[0], w[:1]) && strings.Contains(wheels[1], w[1:2]) &&
-				strings.Contains(wheels[2], w[2:3]) && strings.Contains(wheels[3], w[3:]) {
-				found = append(found, w)
+	case KindMixup:
+		type view struct {
+			Screen       string
+			Keys         []string
+			Done, Rounds int
+		}
+		entries := recode[struct {
+			Entries []struct {
+				Screen string
+				Order  []string
+			}
+		}](e.t, page).Entries
+		for v := recode[view](e.t, m.View()); v.Done < v.Rounds; {
+			for _, entry := range entries {
+				if entry.Screen != v.Screen {
+					continue
+				}
+				i := slices.IndexFunc(entry.Order, func(w string) bool { return slices.Contains(v.Keys, w) })
+				if i < 0 {
+					e.t.Fatalf("no key of %v is in %v", v.Keys, entry.Order)
+				}
+				act(`{"round":%d,"key":%q}`, v.Done, entry.Order[i])
+			}
+			next := recode[view](e.t, m.View())
+			if next.Done != v.Done+1 {
+				e.t.Fatalf("screen %q, keys %v: the manual is wrong", v.Screen, v.Keys)
+			}
+			v = next
+		}
+	case KindMaze:
+		type mark struct {
+			Glyph string
+			Cell  int
+		}
+		v := recode[struct {
+			Size, Pawn, Exit int
+			Marks            []mark
+		}](e.t, m.View())
+		p := recode[struct {
+			Plans []struct {
+				East, South []bool
+				Marks       []mark
+			}
+		}](e.t, page)
+		for _, plan := range p.Plans {
+			if !slices.Equal(plan.Marks, v.Marks) {
+				continue
+			}
+			// Flood from the exit, then walk downhill.
+			far := map[int]int{v.Exit: 0}
+			open := func(c int) map[string]int {
+				out := map[string]int{}
+				if c%v.Size < v.Size-1 && !plan.East[c] {
+					out["right"] = c + 1
+				}
+				if c%v.Size > 0 && !plan.East[c-1] {
+					out["left"] = c - 1
+				}
+				if c/v.Size < v.Size-1 && !plan.South[c] {
+					out["down"] = c + v.Size
+				}
+				if c/v.Size > 0 && !plan.South[c-v.Size] {
+					out["up"] = c - v.Size
+				}
+				return out
+			}
+			for queue := []int{v.Exit}; len(queue) > 0; queue = queue[1:] {
+				for _, n := range open(queue[0]) {
+					if _, seen := far[n]; !seen {
+						far[n] = far[queue[0]] + 1
+						queue = append(queue, n)
+					}
+				}
+			}
+			for at := v.Pawn; at != v.Exit; {
+				for d, n := range open(at) {
+					if far[n] < far[at] {
+						act(`{"move":%q}`, d)
+						at = n
+						break
+					}
+				}
 			}
 		}
-		if len(found) != 1 {
-			e.t.Fatalf("wheels %v spell %v, want one word", wheels, found)
+	case KindSuspect:
+		face := recode[struct{ Face Face }](e.t, m.View()).Face
+		var codes []string
+		for _, s := range recode[SuspectPage](e.t, page).Suspects {
+			if s.Face == face {
+				codes = append(codes, s.Code)
+			}
 		}
-		act(`{"word":%q}`, found[0])
+		if len(codes) != 1 {
+			e.t.Fatalf("%d suspects look like %+v, want 1", len(codes), face)
+		}
+		act(`{"code":%q}`, codes[0])
+	case KindDisco:
+		for range 3 {
+			for _, c := range recode[struct{ Flashes []string }](e.t, m.View()).Flashes {
+				act(`{"color":%q}`, recode[DiscoPage](e.t, page).Tables[e.b.Strikes][c])
+			}
+		}
+	case KindSafe:
+		glyph := recode[struct{ Glyph Glyph }](e.t, m.View()).Glyph
+		p := recode[SafePage](e.t, page)
+		for _, row := range p.Rows {
+			for i, n := range row.Numbers {
+				turn := []string{"right", "left", "right", "left"}[i:]
+				if e.edgeOK("serialEven") == p.LeftIfEven {
+					turn = turn[1:]
+				}
+				if row.Glyph == glyph {
+					act(`{"turn":%q,"number":%d}`, turn[0], n)
+				}
+			}
+		}
+	case KindCocktail:
+		name := recode[struct{ Name string }](e.t, m.View()).Name
+		p := recode[CocktailPage](e.t, page)
+		for _, r := range p.Recipes {
+			for _, pour := range r.Pours {
+				if pour.Bottle == p.Missing && e.edgeOK(string(p.Edge)) {
+					pour.Bottle = p.Instead
+				}
+				if r.Name == name {
+					act(`{"bottle":%q,"level":%d}`, pour.Bottle, pour.Level)
+				}
+			}
+		}
 	}
 	return now
 }
@@ -214,17 +331,19 @@ func TestButtonJudgesTheHold(t *testing.T) {
 		{"tapped instead of held", buttonModule{hold: true, digit: 5}, 200 * time.Millisecond, Strike},
 	} {
 		clock := newClock(t0, 5*time.Minute)
-		c.m.Act(press, Context{t0, clock})
-		if got := c.m.Act(release, Context{t0.Add(c.held), clock}); got != c.want {
+		c.m.Act(press, Context{Now: t0, Clock: clock})
+		if got := c.m.Act(release, Context{Now: t0.Add(c.held), Clock: clock}); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 }
 
 func TestMalformedActionsAreIgnored(t *testing.T) {
-	b := NewBomb(3, Missions[2], t0)
+	b := NewBomb(3, Mission{Modules: len(Kinds), Limit: time.Minute}, t0)
 	for i := range b.Slots {
-		for _, a := range []string{``, `null`, `{}`, `[]`, `{"wire":-1}`, `{"wire":99}`, `{"key":-1}`, `{"key":9}`, `{"word":"TOO LONG"}`, `{"press":false}`} {
+		for _, a := range []string{``, `null`, `{}`, `[]`, `{"wire":-1}`, `{"wire":99}`, `{"key":-1}`, `{"key":9}`, `{"round":0,"key":"NOPE"}`, `{"press":false}`,
+			`{"move":"nowhere"}`, `{"code":"12"}`, `{"color":"pink"}`, `{"restart":true}`, `{"turn":"left"}`, `{"turn":"up","number":1}`,
+			`{"turn":"left","number":12}`, `{"bottle":"beer","level":3}`, `{"bottle":"mint"}`, `{"bottle":"mint","level":11}`} {
 			if r := b.Act(i, json.RawMessage(a), t0); r != Ignored {
 				t.Errorf("slot %d, action %q: %v, want ignored", i, a, r)
 			}
@@ -232,4 +351,61 @@ func TestMalformedActionsAreIgnored(t *testing.T) {
 	}
 	b.Act(-1, nil, t0)
 	b.Act(99, nil, t0)
+}
+
+func TestMixupDoubleTapDoesNotPlayTheNextRound(t *testing.T) {
+	m := &mixupModule{rounds: []mixupRound{
+		{"VERT", []string{"VER", "OUI"}, "VER"},
+		{"", []string{"VER", "OUI"}, "OUI"},
+	}}
+	tap := json.RawMessage(`{"round":0,"key":"VER"}`)
+	for i, want := range []Result{Progress, Ignored} {
+		if got := m.Act(tap, Context{}); got != want {
+			t.Errorf("tap %d: %v, want %v", i+1, got, want)
+		}
+	}
+	if got := m.Act(json.RawMessage(`{"round":1,"key":"VER"}`), Context{}); got != Strike {
+		t.Errorf("wrong key: %v, want a strike", got)
+	}
+}
+
+func TestDiscoTranslationFollowsTheStrikes(t *testing.T) {
+	m := &discoModule{flashes: []string{"red", "red", "red", "red"}, page: DiscoPage{Tables: []map[string]string{
+		{"red": "blue"}, {"red": "white"}, {"red": "yellow"},
+	}}}
+	for i, c := range []struct {
+		color   string
+		strikes int
+		want    Result
+	}{{"blue", 0, Progress}, {"red", 0, Strike}, {"blue", 1, Strike}, {"yellow", 2, Progress}, {"yellow", 2, Progress}} {
+		if got := m.Act(json.RawMessage(fmt.Sprintf(`{"color":%q}`, c.color)), Context{Strikes: c.strikes}); got != c.want {
+			t.Fatalf("press %d: %v, want %v", i+1, got, c.want)
+		}
+	}
+	if m.done != 1 {
+		t.Errorf("%d rounds done, want 1", m.done)
+	}
+}
+
+func TestMazeWallsStrikeOnceAndShow(t *testing.T) {
+	bumps := 0
+	for seed := range uint64(20) {
+		rng := rand.New(rand.NewPCG(seed, 0))
+		m := newMaze(newMazePage(rng), rng)
+		start := m.pawn
+		for _, d := range directions {
+			if _, ok := step(start, d); !ok || !*m.plan.wall(start, d) {
+				continue
+			}
+			for i, want := range []Result{Strike, Ignored} {
+				if got := m.Act(json.RawMessage(fmt.Sprintf(`{"move":%q}`, d)), Context{}); got != want || m.pawn != start {
+					t.Errorf("seed %d, %s, try %d: %v, want %v without moving", seed, d, i+1, got, want)
+				}
+			}
+		}
+		bumps += len(m.bumps)
+	}
+	if bumps == 0 {
+		t.Error("no wall was tried")
+	}
 }

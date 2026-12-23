@@ -43,16 +43,15 @@ type ButtonPage struct {
 }
 
 func newButtonPage(rng *rand.Rand) ButtonPage {
-	labels, colors := sample(rng, buttonLabels, 2), sample(rng, buttonColors, 2)
+	labels, color := sample(rng, buttonLabels, 2), pick(rng, buttonColors)
 	hold := rng.IntN(2) == 0
-	rules := []ButtonRule{
+	// Actions alternate, so that every rule matters.
+	p := ButtonPage{Release: map[ButtonColor]int{}, Rules: []ButtonRule{
 		{Label: labels[0], Edge: pick(rng, edgeTests), Hold: hold},
-		{Color: colors[0], Hold: !hold},
-		{Label: labels[1], Hold: rng.IntN(2) == 0},
-		{Color: colors[1], Edge: pick(rng, edgeTests), Hold: hold},
-	}
-	last := rules[len(rules)-1]
-	p := ButtonPage{Rules: append(rules, ButtonRule{Hold: !last.Hold}), Release: map[ButtonColor]int{}}
+		{Color: color, Hold: !hold},
+		{Label: labels[1], Hold: hold},
+		{Hold: !hold},
+	}}
 	digits := sample(rng, []int{1, 2, 3, 4, 5, 6, 7, 8, 9}, len(buttonColors))
 	for i, c := range buttonColors {
 		p.Release[c] = digits[i]

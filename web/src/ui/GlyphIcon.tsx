@@ -24,8 +24,11 @@ export const glyphName: Record<Glyph, string> = {
   fork: 'fourche', ghost: 'fantôme', umbrella: 'parapluie', snail: 'escargot', crown: 'couronne', mustache: 'moustache', ufo: 'soucoupe',
 }
 
-export const GlyphIcon = ({ name }: { name: Glyph }) => (
-  <svg class="glyph" viewBox="0 0 48 48" role="img" aria-label={glyphName[name]}>
+/** The place is only needed inside another drawing. */
+type GlyphIconProps = { name: Glyph; x?: number; y?: number; width?: number; height?: number }
+
+export const GlyphIcon = ({ name, ...place }: GlyphIconProps) => (
+  <svg {...place} class="glyph" viewBox="0 0 48 48" role="img" aria-label={glyphName[name]}>
     {DRAWINGS[name]}
   </svg>
 )

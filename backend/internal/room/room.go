@@ -217,13 +217,14 @@ func (r *Room) start() bool {
 			experts = append(experts, p)
 		}
 	}
-	// Deal the pages like cards, so that nobody has the whole manual alone.
-	for i := range max(len(experts), len(game.Kinds)) {
-		e := experts[i%len(experts)]
-		e.pages = append(e.pages, game.Kinds[i%len(game.Kinds)])
-	}
 	r.started = r.now()
 	r.bomb = game.NewBomb(mathrand.Uint64(), r.mission, r.started)
+	// Deal the pages like cards, so that nobody has the whole manual alone.
+	kinds := r.bomb.Kinds()
+	for i := range max(len(experts), len(kinds)) {
+		e := experts[i%len(experts)]
+		e.pages = append(e.pages, kinds[i%len(kinds)])
+	}
 	r.phase = Playing
 	r.settle()
 	return true

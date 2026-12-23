@@ -13,14 +13,19 @@ import (
 type Kind string
 
 const (
-	KindWires  Kind = "wires"
-	KindButton Kind = "button"
-	KindGlyphs Kind = "glyphs"
-	KindWord   Kind = "word"
+	KindWires    Kind = "wires"
+	KindButton   Kind = "button"
+	KindGlyphs   Kind = "glyphs"
+	KindMixup    Kind = "mixup"
+	KindMaze     Kind = "maze"
+	KindSuspect  Kind = "suspect"
+	KindDisco    Kind = "disco"
+	KindSafe     Kind = "safe"
+	KindCocktail Kind = "cocktail"
 )
 
 // Kinds lists every kind, in manual page order.
-var Kinds = []Kind{KindWires, KindButton, KindGlyphs, KindWord}
+var Kinds = []Kind{KindWires, KindButton, KindGlyphs, KindMixup, KindMaze, KindSuspect, KindDisco, KindSafe, KindCocktail}
 
 // Result is what an action did to a module.
 type Result int
@@ -34,8 +39,9 @@ const (
 
 // Context is what a module may look at when the defuser acts on it.
 type Context struct {
-	Now   time.Time
-	Clock Clock
+	Now     time.Time
+	Clock   Clock
+	Strikes int // on the whole bomb, so far
 }
 
 // Module is one puzzle on the bomb. To add one: implement this interface, give
@@ -63,8 +69,18 @@ func newModule(kind Kind, m *Manual, edge Edgework, rng *rand.Rand) Module {
 		return newButton(m.Button, edge, rng)
 	case KindGlyphs:
 		return newGlyphs(m.Glyphs, edge, rng)
-	case KindWord:
-		return newWord(m.Word, rng)
+	case KindMixup:
+		return newMixup(m.Mixup, rng)
+	case KindMaze:
+		return newMaze(m.Maze, rng)
+	case KindSuspect:
+		return newSuspect(m.Suspect, rng)
+	case KindDisco:
+		return newDisco(m.Disco, rng)
+	case KindSafe:
+		return newSafe(m.Safe, edge, rng)
+	case KindCocktail:
+		return newCocktail(m.Cocktail, edge, rng)
 	}
 	panic("game: unknown module kind " + string(kind))
 }

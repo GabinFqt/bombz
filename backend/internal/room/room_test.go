@@ -3,6 +3,7 @@ package room
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +62,18 @@ func sit(t *testing.T, n int) *table {
 
 func (tb *table) do(i int, c Command) { tb.room.Handle(tb.seats[i], c) }
 
+// startWith starts games until the bomb has a module of that kind.
+func (tb *table) startWith(kind game.Kind) (slot int) {
+	for {
+		tb.do(0, Command{Type: "start"})
+		slot = slices.IndexFunc(tb.room.bomb.Slots, func(s *game.Slot) bool { return s.Module.Kind() == kind })
+		if slot >= 0 {
+			return slot
+		}
+		tb.do(0, Command{Type: "toLobby"})
+	}
+}
+
 func TestRolesSeeOnlyTheirSide(t *testing.T) {
 	tb := sit(t, 4)
 	tb.do(0, Command{Type: "start"})
@@ -76,8 +89,8 @@ func TestRolesSeeOnlyTheirSide(t *testing.T) {
 		}
 		pages += len(e.Manual)
 	}
-	if pages != len(game.Kinds) {
-		t.Errorf("%d pages dealt, want %d", pages, len(game.Kinds))
+	if want := len(tb.room.bomb.Kinds()); pages != want {
+		t.Errorf("%d pages dealt, want %d", pages, want)
 	}
 	for i, c := range tb.conns {
 		for j, token := range tb.tokens {
@@ -125,13 +138,13 @@ func TestOnlyTheRightPlayerCommands(t *testing.T) {
 	}
 	tb.do(0, Command{Type: "setMission", Mission: "panic"})
 	tb.do(0, Command{Type: "setDefuser", Player: tb.seats[2].ID})
-	tb.do(0, Command{Type: "start"})
+	slot := tb.startWith(game.KindWires)
 	if s := tb.conns[2].state(t); s.Phase != Playing || len(s.Bomb.Slots) != 6 {
 		t.Fatal("the host must be able to set the game up")
 	}
-	for i := range 6 {
-		tb.do(0, Command{Type: "act", Slot: i, Action: json.RawMessage(`{"word":"XXXX"}`)})
-	}
+	// Only one wire is right: cutting two would give a strike.
+	tb.do(0, Command{Type: "act", Slot: slot, Action: json.RawMessage(`{"wire":0}`)})
+	tb.do(0, Command{Type: "act", Slot: slot, Action: json.RawMessage(`{"wire":1}`)})
 	if s := tb.conns[2].state(t); s.Status.Strikes != 0 {
 		t.Error("an expert acted on the bomb")
 	}
@@ -139,16 +152,14 @@ func TestOnlyTheRightPlayerCommands(t *testing.T) {
 
 func TestTheGameEndsAndTheBombMovesOn(t *testing.T) {
 	tb := sit(t, 2)
-	tb.do(0, Command{Type: "setMission", Mission: "tense"}) // has every kind of module
-	tb.do(0, Command{Type: "start"})
-	word := 0
-	for i, s := range tb.room.bomb.Slots {
-		if s.Module.Kind() == game.KindWord {
-			word = i
+	slot := tb.startWith(game.KindMixup)
+	mixup := tb.room.bomb.Slots[slot].Module
+	right := mixup.Answer().(map[string]any)["key"]
+	for _, key := range mixup.View().(map[string]any)["keys"].([]string) {
+		if key != right {
+			action, _ := json.Marshal(map[string]any{"round": 0, "key": key})
+			tb.do(0, Command{Type: "act", Slot: slot, Action: action})
 		}
-	}
-	for range game.MaxStrikes {
-		tb.do(0, Command{Type: "act", Slot: word, Action: json.RawMessage(`{"word":"XXXX"}`)})
 	}
 	s := tb.conns[1].state(t)
 	if s.Phase != Ended || s.Result == nil || s.Result.Won || s.Result.Fatal == nil {

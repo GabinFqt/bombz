@@ -21,6 +21,23 @@ export type Glyph =
   | 'cyclops' | 'spiral' | 'cactus' | 'fish' | 'tongue' | 'fork'
   | 'ghost' | 'umbrella' | 'snail' | 'crown' | 'mustache' | 'ufo'
 
+export type Direction = 'up' | 'down' | 'left' | 'right'
+/** Cells are numbered from left to right, then from top to bottom. */
+export type MazeMark = { glyph: Glyph; cell: number }
+/** Walls on the right of each cell, and below it. */
+export type MazePlan = { east: boolean[]; south: boolean[]; marks: MazeMark[] }
+
+export type MonsterFace = {
+  eyes: 1 | 2 | 3
+  top: 'horns' | 'hat' | 'hair' | 'antennae'
+  mouth: 'smile' | 'sad' | 'teeth' | 'tongue'
+  skin: 'plain' | 'spots' | 'stripes'
+}
+export type MonsterColor = 'green' | 'purple' | 'orange' | 'pink'
+
+export type Bottle = 'grenadine' | 'pineapple' | 'mint' | 'coconut'
+export type Pour = { bottle: Bottle; level: number }
+
 /** For each kind of module: what the defuser sees, the manual page, the answer. */
 export type Modules = {
   wires: {
@@ -41,11 +58,43 @@ export type Modules = {
     answer: { order: Glyph[] }
     action: { key: number }
   }
-  word: {
-    view: { wheels: string[] }
-    page: { words: string[] }
-    answer: { word: string }
-    action: { word: string }
+  mixup: {
+    /** The screen may show nothing: it is then an empty string. */
+    view: { screen: string; keys: string[]; done: number; rounds: number }
+    page: { entries: { screen: string; order: string[] }[] }
+    answer: { screen: string; key: string }
+    action: { round: number; key: string }
+  }
+  maze: {
+    view: { size: number; pawn: number; exit: number; marks: MazeMark[]; bumps: { cell: number; side: Direction }[] }
+    page: { size: number; plans: MazePlan[] }
+    answer: { move: Direction }
+    action: { move: Direction }
+  }
+  suspect: {
+    view: { face: MonsterFace; color: MonsterColor }
+    page: { suspects: { name: string; code: string; face: MonsterFace }[] }
+    answer: { name: string; code: string }
+    action: { code: string }
+  }
+  disco: {
+    view: { flashes: ButtonColor[]; entered: number; done: number; rounds: number }
+    /** One table for each number of strikes: color that flashes, color to press. */
+    page: { tables: Record<ButtonColor, ButtonColor>[] }
+    answer: { flash: ButtonColor; press: ButtonColor }
+    action: { color: ButtonColor } | { restart: true }
+  }
+  safe: {
+    view: { glyph: Glyph; numbers: number; at: number; done: number; rounds: number }
+    page: { rows: { glyph: Glyph; numbers: number[] }[]; leftIfEven: boolean }
+    answer: { turn: 'left' | 'right'; number: number }
+    action: { turn: 'left' | 'right'; number: number }
+  }
+  cocktail: {
+    view: { name: string; levels: number; poured: Pour[]; rounds: number }
+    page: { recipes: { name: string; pours: Pour[] }[]; edge: EdgeTest; missing: Bottle; instead: Bottle }
+    answer: Pour
+    action: Pour
   }
 }
 

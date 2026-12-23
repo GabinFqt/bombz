@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 
-export type RuleLine = { icon?: ComponentChildren; when: string; then: string }
+export type RuleLine = { icon?: ComponentChildren; when: string; then: ComponentChildren }
 
 /** Rules to read from top to bottom, where the first true one wins. */
 export const Rules = ({ lines }: { lines: RuleLine[] }) => (
@@ -14,4 +14,4 @@ export const Rules = ({ lines }: { lines: RuleLine[] }) => (
   </ol>
 )
 
-export const ReadDown = () => <p>Lis de haut en bas. La première phrase vraie gagne.</p>
+export const ReadDown = () => <p>Lis de haut en bas et arrête-toi à la première ligne vraie.</p>
