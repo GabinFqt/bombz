@@ -21,7 +21,156 @@ document.addEventListener('DOMContentLoaded', () => {
             bomb3d.onWindowResize();
         }
     });
+    
+    // Check for existing session in localStorage and attempt reconnection
+    attemptSessionReconnection();
 });
+
+// Attempt to reconnect to an existing session from localStorage
+async function attemptSessionReconnection() {
+    if (!SessionStorage.hasSession()) {
+        return;
+    }
+    
+    const sessionData = SessionStorage.loadSession();
+    if (!sessionData || !sessionData.sessionId) {
+        SessionStorage.clearSession();
+        return;
+    }
+    
+    try {
+        // Verify session still exists by fetching lobby state
+        const lobby = await apiClient.getLobbyState(sessionData.sessionId);
+        
+        // Restore session variables
+        currentSessionId = sessionData.sessionId;
+        currentHostId = sessionData.hostId;
+        isHost = sessionData.isHost || false;
+        
+        // Restore player info if available
+        if (sessionData.playerId) {
+            currentPlayerId = sessionData.playerId;
+        }
+        
+        // Update lobby state
+        lobbyState = lobby;
+        
+        // Determine if we're still the host (in case host changed)
+        if (lobby.hostId) {
+            if (sessionData.isHost && sessionData.hostId === lobby.hostId) {
+                isHost = true;
+                currentHostId = lobby.hostId;
+            } else if (currentPlayerId && lobby.hostId === currentPlayerId) {
+                isHost = true;
+                currentHostId = lobby.hostId;
+            } else {
+                isHost = false;
+                currentHostId = lobby.hostId;
+            }
+        }
+        
+        // Find current player's type from players list if we have playerId
+        if (lobby.players && currentPlayerId) {
+            const currentPlayer = lobby.players.find(p => p.id === currentPlayerId);
+            if (currentPlayer) {
+                currentPlayerType = currentPlayer.type;
+            }
+        }
+        
+        // Update session storage with latest info
+        SessionStorage.updateSession({
+            hostId: currentHostId,
+            isHost: isHost
+        });
+        
+        // Show appropriate view based on game state
+        if (lobby.state === 'active') {
+            // Game is active, we need to reconnect to the game
+            // Set up one-time handlers to detect player type from initial WebSocket messages
+            // The backend sends either 'gameState' (for defusers) or 'manualContent' (for experts)
+            let transitioned = false;
+            
+            const handleGameState = (bombState) => {
+                if (!transitioned && bombState) {
+                    transitioned = true;
+                    // Remove handlers to avoid duplicate transitions
+                    const gameStateIndex = websocketClient.onStateUpdateCallbacks.indexOf(handleGameState);
+                    if (gameStateIndex > -1) {
+                        websocketClient.onStateUpdateCallbacks.splice(gameStateIndex, 1);
+                    }
+                    const manualIndex = websocketClient.onManualContentUpdateCallbacks.indexOf(handleManualContent);
+                    if (manualIndex > -1) {
+                        websocketClient.onManualContentUpdateCallbacks.splice(manualIndex, 1);
+                    }
+                    // Transition to game view (defuser)
+                    transitionToGame();
+                }
+            };
+            
+            const handleManualContent = (manualContent) => {
+                if (!transitioned && manualContent) {
+                    transitioned = true;
+                    // Remove handlers to avoid duplicate transitions
+                    const gameStateIndex = websocketClient.onStateUpdateCallbacks.indexOf(handleGameState);
+                    if (gameStateIndex > -1) {
+                        websocketClient.onStateUpdateCallbacks.splice(gameStateIndex, 1);
+                    }
+                    const manualIndex = websocketClient.onManualContentUpdateCallbacks.indexOf(handleManualContent);
+                    if (manualIndex > -1) {
+                        websocketClient.onManualContentUpdateCallbacks.splice(manualIndex, 1);
+                    }
+                    // Transition to manual view (expert)
+                    transitionToManual();
+                }
+            };
+            
+            // Show lobby to establish WebSocket connection
+            showLobby(lobby, isHost);
+            
+            // Add handlers immediately after showLobby (before WebSocket connects)
+            // This ensures we catch the initial state message
+            if (websocketClient) {
+                websocketClient.onStateUpdate(handleGameState);
+                websocketClient.onManualContentUpdate(handleManualContent);
+            }
+            
+            // Fallback: If we don't transition within 2 seconds, try to determine view from API
+            // This handles cases where the WebSocket message was missed or delayed
+            setTimeout(() => {
+                if (!transitioned && websocketClient) {
+                    // Try to get game state via API to determine player type
+                    // Note: This might not work if playerId changed, but it's a fallback
+                    apiClient.getGameState(currentSessionId, currentPlayerId).then(state => {
+                        if (!transitioned) {
+                            // Check if response looks like manual content (has bombState property)
+                            // or game state (has modules, timeRemaining, etc.)
+                            if (state.bombState || (state.modules && Array.isArray(state.modules))) {
+                                // This looks like manual content (expert view)
+                                transitioned = true;
+                                transitionToManual();
+                            } else if (state.modules || state.timeRemaining !== undefined) {
+                                // This looks like game state (defuser view)
+                                transitioned = true;
+                                transitionToGame();
+                            }
+                        }
+                    }).catch(error => {
+                        console.error('Failed to get game state for reconnection:', error);
+                    });
+                }
+            }, 2000);
+        } else {
+            // In lobby, show lobby view
+            showLobby(lobby, isHost);
+        }
+    } catch (error) {
+        console.error('Failed to reconnect to session:', error);
+        // Session no longer exists or is invalid, clear localStorage
+        SessionStorage.clearSession();
+        // Show menu
+        document.getElementById('menu').style.display = 'flex';
+    }
+}
 
 function setupMenuHandlers() {
     document.getElementById('create-game-btn').addEventListener('click', async () => {
@@ -30,6 +179,10 @@ function setupMenuHandlers() {
             currentSessionId = result.sessionId;
             currentHostId = result.hostId;
             isHost = true;
+            
+            // Save session to localStorage
+            SessionStorage.saveSession(result.sessionId, result.hostId, null, null, true);
+            
             showLobby(result.lobby, true);
         } catch (error) {
             console.error('Failed to create game:', error);
@@ -52,6 +205,9 @@ function setupMenuHandlers() {
             if (result.lobby && result.lobby.hostId) {
                 currentHostId = result.lobby.hostId;
             }
+            
+            // Save session to localStorage (isHost will be determined from WebSocket updates)
+            SessionStorage.saveSession(sessionId, currentHostId || '', null, null, false);
             
             // Show lobby (isHost will be determined from WebSocket updates)
             showLobby(result.lobby, false);
@@ -162,6 +318,8 @@ function showLobby(lobby, isHost) {
         // Update player ID if provided
         if (lobbyData.playerId) {
             currentPlayerId = lobbyData.playerId;
+            // Update session storage with playerId
+            SessionStorage.updateSession({ playerId: currentPlayerId });
         }
         
         // Find current player's type from players list
@@ -169,6 +327,10 @@ function showLobby(lobby, isHost) {
             const currentPlayer = lobbyData.players.find(p => p.id === currentPlayerId);
             if (currentPlayer) {
                 currentPlayerType = currentPlayer.type;
+                // Update session storage with player name if available
+                if (currentPlayer.name) {
+                    SessionStorage.updateSession({ playerName: currentPlayer.name });
+                }
             }
         }
         
@@ -176,8 +338,12 @@ function showLobby(lobby, isHost) {
         if (lobbyData.hostId && currentPlayerId) {
             isHost = lobbyData.hostId === currentPlayerId;
             currentHostId = lobbyData.hostId;
+            // Update session storage with host status
+            SessionStorage.updateSession({ hostId: currentHostId, isHost: isHost });
         } else if (lobbyData.hostId) {
             currentHostId = lobbyData.hostId;
+            // Update session storage with hostId
+            SessionStorage.updateSession({ hostId: currentHostId });
             // If we have hostId but no playerId yet, and we know we're the host, set isHost
             if (isHost && currentHostId) {
                 // We'll get the playerId in the next update
@@ -415,9 +581,14 @@ function selectRandomDefuser() {
 function updatePlayerName(name) {
     if (!currentPlayerId || !name || name.trim() === '') return;
     
+    const trimmedName = name.trim();
+    
+    // Update session storage with player name
+    SessionStorage.updateSession({ playerName: trimmedName });
+    
     // Send via WebSocket if connected
     if (websocketClient && websocketClient.ws && websocketClient.ws.readyState === WebSocket.OPEN) {
-        websocketClient.sendUpdatePlayerName(name.trim());
+        websocketClient.sendUpdatePlayerName(trimmedName);
     }
 }
 

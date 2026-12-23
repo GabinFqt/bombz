@@ -20,6 +20,14 @@ class WebSocketClient {
             this.hostId = hostId;
         }
         
+        // If hostId is not set, try to get it from localStorage
+        if (!this.hostId && typeof SessionStorage !== 'undefined') {
+            const sessionData = SessionStorage.loadSession();
+            if (sessionData && sessionData.hostId && sessionData.isHost) {
+                this.hostId = sessionData.hostId;
+            }
+        }
+        
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const host = window.location.hostname;
         // Only include port if explicitly set in URL (for development) or if it's not the default port
