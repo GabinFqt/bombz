@@ -1,127 +1,63 @@
-# Bombz Browser Game
+# Bombz
 
-A browser-based implementation of Bombz, featuring a 3D bomb with wire modules and real-time multiplayer support.
+Un jeu de désamorçage à plusieurs, dans le navigateur. Un joueur voit la bombe, les autres ont le manuel. Parlez vite.
 
-## Features
+- De 2 à 8 joueurs, sur téléphone ou sur ordinateur, sans compte ni installation.
+- Une bombe en 3D à tourner du doigt : des modules devant et derrière, les piles, le numéro de série et le voyant sur les côtés.
+- Des règles tirées au hasard à chaque partie : impossible d'apprendre le manuel par cœur.
+- Le démineur change à chaque manche.
 
-- 3D bomb visualization using Three.js
-- Wires module with Bombz rules
-- Real-time multiplayer synchronization via WebSocket
-- Strike system (3 strikes = game over)
-- Timer countdown
-- Manual page for experts
+## Lancer le jeu
 
-## Architecture
-
-- **Backend**: Go with gorilla/websocket for WebSocket support
-- **Frontend**: HTML/CSS/JavaScript with Three.js for 3D rendering
-- **Communication**: WebSocket for real-time updates, REST API for game state
-
-## Prerequisites
-
-- Go 1.21 or higher
-- A modern web browser with WebSocket support
-
-## Setup Instructions
-
-### Backend Setup
-
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-
-2. Install dependencies:
-   ```bash
-   go mod download
-   ```
-
-3. Run the server:
-   ```bash
-   go run cmd/server/main.go
-   ```
-
-   The server will start on port 5555 by default. You can change this by setting the `PORT` environment variable.
-
-### Frontend Setup
-
-The frontend is served by the backend server. Simply open your browser and navigate to:
-
-```
-http://localhost:5555
-```
-
-## Deployment
-
-For production deployment on a home server with Docker and Nginx, see [DEPLOY.md](DEPLOY.md).
-
-## How to Play
-
-1. **Defuser**: Open `http://localhost:5555` and create a new game or join an existing session.
-
-2. **Expert**: Open `http://localhost:5555/manual.html?sessionId=<SESSION_ID>` in a separate window/tab, replacing `<SESSION_ID>` with the session ID from the defuser's screen.
-
-3. The defuser sees the 3D bomb and must cut wires based on instructions from the expert.
-
-4. The expert uses the manual page to determine which wire to cut based on the rules.
-
-5. Cut the wrong wire = strike. 3 strikes = game over.
-
-6. Defuse the bomb before time runs out!
-
-## Wire Module Rules
-
-1. If there are no red wires, cut the second wire.
-2. If the last wire is white, cut the last wire.
-3. If there is more than one blue wire, cut the last blue wire.
-4. Otherwise, cut the last wire.
-
-## Project Structure
-
-```
-project/
-├── backend/
-│   ├── cmd/server/main.go          # Server entry point
-│   ├── internal/
-│   │   ├── handlers/               # HTTP and WebSocket handlers
-│   │   ├── models/                 # Game models (Bomb, Wires, Session)
-│   │   └── service/                # Game service logic
-│   └── go.mod                      # Go dependencies
-├── frontend/
-│   ├── index.html                  # Main game page
-│   ├── manual.html                 # Expert manual page
-│   ├── css/style.css               # Styling
-│   └── js/                         # JavaScript modules
-└── README.md                       # This file
-```
-
-## Development
-
-### Backend Development
-
-The backend uses Go modules. To add new dependencies:
+Il faut Go 1.24 et Node 22 (ou plus récents).
 
 ```bash
-go get <package-name>
+cd web && npm install && npm run build
+cd ../backend && go run ./cmd/server
 ```
 
-### Frontend Development
+Le jeu est sur <http://localhost:5555>. Pour jouer avec des téléphones du même réseau, ouvre `http://<adresse IP de l'ordinateur>:5555`.
 
-The frontend uses vanilla JavaScript with Three.js loaded from CDN. All game logic is in the `js/` directory.
+Pour travailler sur l'interface, laisse le serveur tourner et lance `npm run dev` dans `web/` : la page se met à jour à chaque modification.
 
-## API Endpoints
+| Variable | Rôle | Par défaut |
+| --- | --- | --- |
+| `PORT` | port du serveur | `5555` |
+| `STATIC_DIR` | dossier de l'interface compilée | `../web/dist` |
 
-### REST API
+Avec Docker : `docker compose up -d --build`. Pour un serveur à la maison derrière Nginx, voir [DEPLOY_HOME_SERVER.md](DEPLOY_HOME_SERVER.md).
 
-- `POST /api/game` - Create a new game
-- `POST /api/game/join` - Join an existing game
-- `GET /api/game/{sessionId}` - Get current game state
+## Vérifier
 
-### WebSocket
+```bash
+cd backend && go vet ./... && go test -race ./...
+cd web && npm run check
+```
 
-- `WS /ws/{sessionId}?type={defuser|expert}` - Connect to game session
+## Organisation
 
-## License
+```
+backend/
+  cmd/server/        démarrage
+  internal/game/     les règles, sans réseau : bombe, manuel, un fichier par module
+  internal/room/     les salons : joueurs, rôles, chrono, ce que chacun a le droit de voir
+  internal/server/   HTTP, WebSocket et fichiers statiques
+web/src/
+  net/               protocole et connexion
+  store.ts           l'état de l'application
+  screens/           un fichier par écran
+  bomb/              la bombe en 3D (CSS, sans moteur 3D)
+  modules/           un fichier par module : aperçu, module ouvert, page du manuel
+```
 
-This project is for educational purposes.
+Trois principes :
 
+- **Le serveur décide de tout.** Le démineur ne reçoit jamais le manuel, les experts ne reçoivent jamais la bombe.
+- **Les règles sont des données.** Le serveur résout la bombe avec ces données, l'interface les met en phrases. Le manuel ne peut donc pas contredire la bombe.
+- **Rien ne tourne pour rien.** Le serveur n'envoie un message que si quelque chose change, et l'interface ne redessine que les chiffres du chrono.
+
+### Ajouter un module
+
+1. `backend/internal/game/` : un fichier avec sa page de manuel et le type `Module`, puis une ligne dans `module.go` et dans `manual.go`.
+2. `web/src/net/protocol.ts` : la forme de ses données.
+3. `web/src/modules/` : un fichier avec ses dessins et ses textes, puis une ligne dans `registry.ts`. TypeScript signale ce qui manque.

@@ -284,7 +284,6 @@ You can modify environment variables in `docker-compose.yml`:
 ```yaml
 environment:
   - PORT=5555
-  - CORS_ORIGIN=https://bombz.gab1.fr  # Important: match your domain
 ```
 
 After changing, restart:
@@ -295,7 +294,7 @@ docker-compose up -d
 
 ## Security Notes
 
-1. **CORS_ORIGIN**: Set to your exact domain (`https://bombz.gab1.fr`) in production
+1. **Origin**: The server only accepts WebSocket connections from its own domain, so Nginx must forward the `Host` header (it does in the provided configuration)
 2. **Firewall**: Only expose ports 80/443, not 5555 directly
 3. **SSL**: Always use HTTPS in production
 4. **Updates**: Keep Docker, Nginx, and your system updated
@@ -327,6 +326,7 @@ sudo systemctl reload nginx
 # Nginx test config
 sudo nginx -t
 ```
+
 
 
 

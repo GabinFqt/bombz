@@ -1,0 +1,23 @@
+import type { JSX } from 'preact'
+import type { Kind, Modules } from '../net/protocol'
+import { button } from './button'
+import { glyphs } from './glyphs'
+import { wires } from './wires'
+import { word } from './word'
+
+/** Everything the client needs to know about one kind of module. */
+export type ModuleUI<K extends Kind> = {
+  /** Shown under the title when the module opens. */
+  hint: string
+  /** The small picture on the bomb. */
+  Mini: (props: { view: Modules[K]['view'] }) => JSX.Element
+  /** The full-size module, facing the defuser. */
+  Panel: (props: { view: Modules[K]['view']; act: (action: Modules[K]['action']) => void }) => JSX.Element
+  /** The manual page, for experts. */
+  Page: (props: { page: Modules[K]['page'] }) => JSX.Element
+  /** What should have been done, told after an explosion. */
+  explain: (answer: Modules[K]['answer']) => string
+}
+
+/** To add a module: write its file here, and its rules in backend/internal/game. */
+export const modules: { [K in Kind]: ModuleUI<K> } = { wires, button, glyphs, word }

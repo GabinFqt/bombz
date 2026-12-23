@@ -1,34 +1,21 @@
-# Build stage
-FROM golang:1.21-alpine AS builder
+FROM node:24-alpine AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
 
-WORKDIR /app
-
-# Copy go mod files
+FROM golang:1.24-alpine AS server
+WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
-
-# Copy source code
 COPY backend/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /bombz ./cmd/server
 
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main ./cmd/server
-
-# Final stage
-FROM alpine:latest
-
-RUN apk --no-cache add ca-certificates
-
-WORKDIR /app
-
-# Copy the binary
-COPY --from=builder /app/main .
-
-# Copy frontend to /frontend (one level up from /app, so ../frontend resolves correctly)
-COPY frontend /frontend
-
-# Expose port (default 5555, can be overridden with PORT env var)
+FROM scratch
+COPY --from=server /bombz /bombz
+COPY --from=web /web/dist /web
+ENV PORT=5555 STATIC_DIR=/web
+USER 65534
 EXPOSE 5555
-
-# Run the application
-CMD ["./main"]
-
+ENTRYPOINT ["/bombz"]

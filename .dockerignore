@@ -9,3 +9,6 @@ DEPLOY.md
 docker-compose.yml
 nginx.conf
 
+frontend
+web/node_modules
+web/dist

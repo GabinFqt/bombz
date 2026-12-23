@@ -1,0 +1,206 @@
+package room
+
+import (
+	"encoding/json"
+	"log"
+	"slices"
+	"time"
+
+	"bombs/internal/game"
+)
+
+// The types below are the messages sent to clients, mirrored in the web client
+// by src/net/protocol.ts. Each player gets their own view of the room: the bomb
+// for the defuser, their pages of the manual for an expert.
+
+type view struct {
+	Type     string         `json:"type"`
+	Code     string         `json:"code"`
+	Phase    Phase          `json:"phase"`
+	You      string         `json:"you"`
+	Host     string         `json:"host"`
+	Defuser  string         `json:"defuser"`
+	Players  []playerView   `json:"players"`
+	Mission  string         `json:"mission"`
+	Missions []game.Mission `json:"missions"`
+	Status   *statusView    `json:"status,omitempty"`
+	Bomb     *bombView      `json:"bomb,omitempty"`
+	Manual   []pageView     `json:"manual,omitempty"`
+	Result   *Result        `json:"result,omitempty"`
+}
+
+type playerView struct {
+	ID     string      `json:"id"`
+	Name   string      `json:"name"`
+	Color  int         `json:"color"`
+	Online bool        `json:"online"`
+	Pages  []game.Kind `json:"pages,omitempty"`
+}
+
+type statusView struct {
+	LeftMs  int64   `json:"leftMs"`
+	Rate    float64 `json:"rate"`
+	Strikes int     `json:"strikes"`
+	Solved  int     `json:"solved"`
+	Total   int     `json:"total"`
+}
+
+type bombView struct {
+	Edgework game.Edgework `json:"edgework"`
+	Slots    []slotView    `json:"slots"`
+}
+
+type slotView struct {
+	Kind   game.Kind `json:"kind"`
+	Solved bool      `json:"solved"`
+	View   any       `json:"view"`
+}
+
+type pageView struct {
+	Kind game.Kind `json:"kind"`
+	Page any       `json:"page"`
+}
+
+// Result sums a finished game up, for everybody.
+type Result struct {
+	Won    bool       `json:"won"`
+	LeftMs int64      `json:"leftMs"`
+	Lives  int        `json:"lives"`
+	Solved int        `json:"solved"`
+	Total  int        `json:"total"`
+	Fatal  *fatalView `json:"fatal,omitempty"`
+	Awards []award    `json:"awards"`
+}
+
+type fatalView struct {
+	Kind   game.Kind `json:"kind"`
+	Answer any       `json:"answer"`
+}
+
+type award struct {
+	Player string `json:"player"`
+	Kind   string `json:"kind"`
+	Value  int    `json:"value"`
+}
+
+func (r *Room) broadcast() {
+	base := view{
+		Type: "state", Code: r.Code, Phase: r.phase, Host: r.host.id(), Defuser: r.defuser.id(),
+		Mission: r.mission.ID, Missions: game.Missions, Result: r.result,
+	}
+	for _, p := range r.players {
+		base.Players = append(base.Players, playerView{p.ID, p.name, p.color, p.conn != nil, p.pages})
+	}
+	if r.phase == Playing {
+		base.Status = &statusView{
+			LeftMs: r.bomb.Clock.Left(r.now()).Milliseconds(), Rate: r.bomb.Clock.Rate(),
+			Strikes: r.bomb.Strikes, Solved: r.bomb.SolvedCount(), Total: len(r.bomb.Slots),
+		}
+	}
+	for _, p := range r.players {
+		if p.conn == nil {
+			continue
+		}
+		v := base
+		v.You = p.ID
+		if r.phase == Playing {
+			if p == r.defuser {
+				v.Bomb = r.bombView()
+			}
+			for _, kind := range p.pages {
+				v.Manual = append(v.Manual, pageView{kind, r.bomb.Manual.Page(kind)})
+			}
+		}
+		message, err := json.Marshal(v)
+		if err != nil {
+			log.Printf("room %s: encoding the state: %v", r.Code, err)
+			return
+		}
+		p.conn.Send(message)
+	}
+}
+
+func (p *Player) id() string {
+	if p == nil {
+		return ""
+	}
+	return p.ID
+}
+
+func (r *Room) bombView() *bombView {
+	b := &bombView{Edgework: r.bomb.Edgework}
+	for _, s := range r.bomb.Slots {
+		b.Slots = append(b.Slots, slotView{s.Module.Kind(), s.Solved, s.Module.View()})
+	}
+	return b
+}
+
+func (r *Room) newResult() *Result {
+	b := r.bomb
+	res := &Result{
+		Won: b.State == game.Defused, LeftMs: b.Clock.Left(r.now()).Milliseconds(),
+		Lives: game.MaxStrikes - b.Strikes, Solved: b.SolvedCount(), Total: len(b.Slots), Awards: r.awards(),
+	}
+	if b.Fatal >= 0 {
+		m := b.Slots[b.Fatal].Module
+		res.Fatal = &fatalView{m.Kind(), m.Answer()}
+	}
+	return res
+}
+
+// awards only states what happened in the game: experts are judged on the
+// modules that their pages explain.
+func (r *Room) awards() []award {
+	var calm, lost award
+	for _, p := range r.players {
+		clean, strikes := 0, 0
+		for _, s := range r.bomb.Slots {
+			if !slices.Contains(p.pages, s.Module.Kind()) {
+				continue
+			}
+			strikes += s.Strikes
+			if s.Solved && s.Strikes == 0 {
+				clean++
+			}
+		}
+		if clean > calm.Value {
+			calm = award{p.ID, "calm", clean}
+		}
+		if strikes > lost.Value {
+			lost = award{p.ID, "lost", strikes}
+		}
+	}
+	var out []award
+	if calm.Value > 0 {
+		out = append(out, calm)
+	}
+	if r.bomb.Strikes == 0 {
+		out = append(out, award{r.defuser.ID, "steady", 0})
+	} else {
+		out = append(out, award{r.defuser.ID, "nervous", r.bomb.Strikes})
+	}
+	if lost.Value > 0 && lost.Player != calm.Player {
+		out = append(out, lost)
+	}
+	if fastest := r.fastest(); fastest > 0 {
+		out = append(out, award{r.defuser.ID, "fastest", int(fastest.Round(time.Second) / time.Second)})
+	}
+	return out
+}
+
+// fastest is the shortest time between two solved modules.
+func (r *Room) fastest() (best time.Duration) {
+	times := []time.Time{r.started}
+	for _, s := range r.bomb.Slots {
+		if s.Solved {
+			times = append(times, s.SolvedAt)
+		}
+	}
+	slices.SortFunc(times, time.Time.Compare)
+	for i := 1; i < len(times); i++ {
+		if d := times[i].Sub(times[i-1]); best == 0 || d < best {
+			best = d
+		}
+	}
+	return best
+}
