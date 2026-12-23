@@ -29,7 +29,7 @@ export function LevelMenu({ room }: { room: RoomState }) {
       </nav>
       {tab === 'story' && <Story levels={levels} current={current} />}
       {tab === 'daily' && <Daily level={levels.find((l) => l.date)} />}
-      {tab === 'custom' && <Custom from={current === 'custom' ? room.level : undefined} />}
+      {tab === 'custom' && <Custom levels={levels} from={current === 'custom' ? room.level : undefined} />}
     </main>
   )
 }
@@ -85,15 +85,15 @@ function Daily({ level }: { level?: Level }) {
 export const dailyScore = ({ won, seconds, strikes }: { won: boolean; seconds: number; strikes: number }) =>
   won ? `désamorcée en ${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}, ${plural(strikes, 'erreur')}` : 'elle a explosé'
 
-const BASKETS: [string, Kind[]][] = [
-  ['Simples', ['wires', 'button', 'glyphs', 'suspect']],
-  ['Moyens', ['mixup', 'maze', 'safe', 'relay']],
-  ['Durs', ['disco', 'cocktail']],
-]
-const DEFAULT: Level = { id: 'custom', modules: 4, seconds: 360, glitches: 0, hurry: false, split: false, kinds: BASKETS.flatMap(([, kinds]) => kinds) }
+/** The baskets are what is new in the first chapters. */
+function basketsOf(levels: Level[]) {
+  const find = (id: string) => levels.find((l) => l.id === id)
+  return [['Simples', find('1-1')?.kinds ?? []], ['Moyens', find('2-1')?.fresh ?? []], ['Durs', find('3-1')?.fresh ?? []]] as const
+}
 
-function Custom({ from = DEFAULT }: { from?: Level }) {
-  const [level, setLevel] = useState(from)
+function Custom({ levels, from }: { levels: Level[]; from?: Level }) {
+  const baskets = basketsOf(levels)
+  const [level, setLevel] = useState<Level>(from ?? { id: 'custom', modules: 4, seconds: 360, glitches: 0, hurry: false, split: false, kinds: baskets.flatMap(([, kinds]) => kinds) })
   const set = (change: Partial<Level>) => setLevel({ ...level, ...change })
   const toggle = (k: Kind) => set({ kinds: level.kinds.includes(k) ? level.kinds.filter((o) => o !== k) : [...level.kinds, k] })
   return (
@@ -103,7 +103,7 @@ function Custom({ from = DEFAULT }: { from?: Level }) {
       <Stepper label="Pannes" value={level.glitches} min={0} max={4} onChange={(glitches) => set({ glitches })} />
       <Switch label="Le chrono accélère à chaque erreur" on={level.hurry} onChange={(hurry) => set({ hurry })} />
       <Switch label="Pages du manuel coupées en deux (dès 2 experts)" on={level.split} onChange={(split) => set({ split })} />
-      {BASKETS.map(([name, kinds]) => (
+      {baskets.map(([name, kinds]) => (
         <fieldset key={name}>
           <legend>{name}</legend>
           <div class="chips">{kinds.map((k) => <button key={k} type="button" aria-pressed={level.kinds.includes(k)} onClick={() => toggle(k)}>{kindName[k]}</button>)}</div>

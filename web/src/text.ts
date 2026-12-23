@@ -4,6 +4,8 @@ import type { ButtonColor, Direction, EdgeTest, Kind, Level, WireColor } from '.
 export const kindName: Record<Kind, string> = {
   wires: 'Fils', button: 'Bouton', glyphs: 'Gribouillis', mixup: 'Malentendu',
   maze: 'Labyrinthe', suspect: 'Portrait-robot', disco: 'Disco', safe: 'Coffre-fort', cocktail: 'Cocktail', relay: 'Relais',
+  moles: 'Taupes', scale: 'Balance', weather: 'Météo', pizza: 'Pizza', phone: 'Téléphone', pipes: 'Tuyaux',
+  morse: 'Morse', twister: 'Ne ris pas',
 }
 
 export const colorName: Record<WireColor | ButtonColor, string> = {

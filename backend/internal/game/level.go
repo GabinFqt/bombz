@@ -37,9 +37,9 @@ const (
 
 // Baskets of modules, from the simplest to the hardest.
 var (
-	easyKinds   = []Kind{KindWires, KindButton, KindGlyphs, KindSuspect}
-	mediumKinds = []Kind{KindMixup, KindMaze, KindSafe, KindRelay}
-	hardKinds   = []Kind{KindDisco, KindCocktail}
+	easyKinds   = []Kind{KindWires, KindButton, KindGlyphs, KindSuspect, KindMoles, KindScale, KindWeather}
+	mediumKinds = []Kind{KindMixup, KindMaze, KindSafe, KindRelay, KindPizza, KindPhone, KindPipes}
+	hardKinds   = []Kind{KindDisco, KindCocktail, KindMorse, KindTwister}
 )
 
 // Levels is the story, in order.

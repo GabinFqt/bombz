@@ -4,7 +4,7 @@ Un jeu de désamorçage à plusieurs, dans le navigateur. Un joueur voit la bomb
 
 - De 2 à 8 joueurs, sur téléphone ou sur ordinateur, sans compte ni installation.
 - Une bombe en 3D à tourner du doigt : des modules devant et derrière, les piles, le numéro de série et le voyant sur les côtés.
-- Dix modules et cinq chapitres, du tranquille à la panique totale, plus une bombe du jour et des bombes sur mesure.
+- Dix-huit modules et cinq chapitres, du tranquille à la panique totale, plus une bombe du jour et des bombes sur mesure.
 - Des pannes en pleine partie : suie, café sur le manuel, chrono en rade, pages échangées.
 - Des règles tirées au hasard à chaque partie : impossible d'apprendre le manuel par cœur.
 - Le démineur change à chaque manche.

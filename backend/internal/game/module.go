@@ -6,6 +6,7 @@ package game
 import (
 	"encoding/json"
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -23,12 +24,18 @@ const (
 	KindSafe     Kind = "safe"
 	KindCocktail Kind = "cocktail"
 	KindRelay    Kind = "relay"
+	KindMoles    Kind = "moles"
+	KindScale    Kind = "scale"
+	KindWeather  Kind = "weather"
+	KindPizza    Kind = "pizza"
+	KindPhone    Kind = "phone"
+	KindPipes    Kind = "pipes"
+	KindMorse    Kind = "morse"
+	KindTwister  Kind = "twister"
 )
 
 // Kinds lists every kind, in manual page order.
-var Kinds = []Kind{
-	KindWires, KindButton, KindGlyphs, KindSuspect, KindMixup, KindMaze, KindSafe, KindRelay, KindDisco, KindCocktail,
-}
+var Kinds = slices.Concat(easyKinds, mediumKinds, hardKinds)
 
 // Result is what an action did to a module.
 type Result int
@@ -86,6 +93,22 @@ func newModule(kind Kind, m *Manual, edge Edgework, rng *rand.Rand) Module {
 		return newCocktail(m.Cocktail, edge, rng)
 	case KindRelay:
 		return newRelay(m.Relay, edge, rng)
+	case KindMoles:
+		return newMoles(m.Moles, rng)
+	case KindScale:
+		return newScale(m.Scale, rng)
+	case KindWeather:
+		return newWeather(m.Weather, rng)
+	case KindPizza:
+		return newPizza(m.Pizza, rng)
+	case KindPhone:
+		return newPhone(m.Phone, rng)
+	case KindPipes:
+		return newPipes(m.Pipes, edge, rng)
+	case KindMorse:
+		return newMorse(m.Morse, edge, rng)
+	case KindTwister:
+		return newTwister(m.Twister, rng)
 	}
 	panic("game: unknown module kind " + string(kind))
 }

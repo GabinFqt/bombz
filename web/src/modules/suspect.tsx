@@ -1,36 +1,18 @@
-import { useState } from 'preact/hooks'
+import { CodePad } from '../ui/CodePad'
 import { describe, Monster } from '../ui/Monster'
 import type { ModuleUI } from './registry'
-
-const CODE_LENGTH = 3
 
 export const suspect: ModuleUI<'suspect'> = {
   hint: 'Décris-le bien : ils sont douze à se ressembler.',
 
   Mini: ({ view }) => <Monster {...view} />,
 
-  Panel: ({ view, act }) => {
-    const [code, setCode] = useState('')
-    const accuse = () => {
-      act({ code })
-      setCode('')
-    }
-    return (
-      <div class="suspect-panel">
-        <div class="portrait" role="img" aria-label={`Un monstre avec ${describe(view.face)}`}><Monster {...view} /></div>
-        <div class="code">
-          <output aria-label="Code">{code.padEnd(CODE_LENGTH, '–')}</output>
-          <button type="button" class="plain" disabled={!code} onClick={() => setCode('')}>Effacer</button>
-        </div>
-        <div class="keypad">
-          {[...'1234567890'].map((n) => (
-            <button key={n} type="button" disabled={code.length === CODE_LENGTH} onClick={() => setCode((c) => c + n)}>{n}</button>
-          ))}
-        </div>
-        <button type="button" class="plain dark" disabled={code.length < CODE_LENGTH} onClick={accuse}>C’est ce monstre !</button>
-      </div>
-    )
-  },
+  Panel: ({ view, act }) => (
+    <div class="suspect-panel">
+      <div class="portrait" role="img" aria-label={`Un monstre avec ${describe(view.face)}`}><Monster {...view} /></div>
+      <CodePad length={3} label="C’est ce monstre !" onSubmit={(code) => act({ code })} />
+    </div>
+  ),
 
   Page: ({ page }) => (
     <>

@@ -6,9 +6,17 @@ import { disco } from './disco'
 import { glyphs } from './glyphs'
 import { maze } from './maze'
 import { mixup } from './mixup'
+import { moles } from './moles'
+import { morse } from './morse'
+import { phone } from './phone'
+import { pipes } from './pipes'
+import { pizza } from './pizza'
 import { relay } from './relay'
 import { safe } from './safe'
+import { scale } from './scale'
 import { suspect } from './suspect'
+import { twister } from './twister'
+import { weather } from './weather'
 import { wires } from './wires'
 
 /** Everything the client needs to know about one kind of module. */
@@ -26,4 +34,8 @@ export type ModuleUI<K extends Kind> = {
 }
 
 /** To add a module: write its file here, and its rules in backend/internal/game. */
-export const modules: { [K in Kind]: ModuleUI<K> } = { wires, button, glyphs, mixup, maze, suspect, disco, safe, cocktail, relay }
+export const modules: { [K in Kind]: ModuleUI<K> } = {
+  wires, button, glyphs, suspect, moles, scale, weather,
+  mixup, maze, safe, relay, pizza, phone, pipes,
+  disco, cocktail, morse, twister,
+}

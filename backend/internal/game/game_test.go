@@ -240,6 +240,127 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 				}
 			}
 		}
+	case KindMoles:
+		hit := recode[MolesPage](e.t, page).Hit
+		for i, mole := range recode[struct{ Moles []struct{ Hat string } }](e.t, m.View()).Moles {
+			if slices.Contains(hit, mole.Hat) {
+				act(`{"mole":%d}`, i)
+			}
+		}
+	case KindScale:
+		kilos := map[string]int{}
+		for _, w := range recode[ScalePage](e.t, page).Weights {
+			kilos[w.Name] = w.Kilos
+		}
+		v := recode[struct{ Left, Choices []string }](e.t, m.View())
+		for set := 1; set < 1<<len(v.Choices); set++ {
+			total, objects := -kilos[v.Left[0]]-kilos[v.Left[1]], []string{}
+			for i, name := range v.Choices {
+				if set>>i&1 == 1 {
+					total, objects = total+kilos[name], append(objects, name)
+				}
+			}
+			if total == 0 {
+				data, _ := json.Marshal(objects)
+				act(`{"objects":%s}`, data)
+				break
+			}
+		}
+	case KindWeather:
+		city := recode[struct{ City string }](e.t, m.View()).City
+		for _, c := range recode[WeatherPage](e.t, page).Cities {
+			if c.Name == city {
+				act(`{"icons":[%q,%q,%q]}`, c.Times[0].Icon, c.Times[1].Icon, c.Times[2].Icon)
+			}
+		}
+	case KindPizza:
+		f, p := recode[struct{ Face Face }](e.t, m.View()).Face, recode[PizzaPage](e.t, page)
+		act(`{"slices":[%q,%q,%q,%q]}`, p.Eyes[fmt.Sprint(f.Eyes)], p.Top[f.Top], p.Mouth[f.Mouth], p.Skin[f.Skin])
+	case KindPhone:
+		numbers := map[string]string{}
+		for _, c := range recode[PhonePage](e.t, page).Callers {
+			numbers[c.Name] = c.Number
+		}
+		for call := range 3 {
+			caller := recode[struct{ Caller string }](e.t, m.View()).Caller
+			if numbers[caller] != "" {
+				act(`{"call":%d,"pick":"answer"}`, call)
+				act(`{"number":%q}`, numbers[caller])
+				break
+			}
+			act(`{"call":%d,"pick":"reject"}`, call)
+		}
+	case KindPipes:
+		v := recode[struct {
+			Valve   string
+			Inlet   int
+			Outlets []Glyph
+			Tiles   []string
+		}](e.t, m.View())
+		for _, r := range recode[PipesPage](e.t, page).Routes {
+			if r.Color != v.Valve {
+				continue
+			}
+			goal := r.Odd
+			if e.edgeOK("serialEven") {
+				goal = r.Even
+			}
+			turns := make([]int, 16)
+			// Walk with (dx, dy), turning at bends, until out by the right outlet.
+			var walk func(x, y, dx, dy int, seen [16]bool) bool
+			walk = func(x, y, dx, dy int, seen [16]bool) bool {
+				if x == 4 {
+					return v.Outlets[y] == goal
+				}
+				if x < 0 || y < 0 || y > 3 || seen[y*4+x] {
+					return false
+				}
+				seen[y*4+x] = true
+				if v.Tiles[y*4+x] == "straight" {
+					turns[y*4+x] = dx & 1
+					return walk(x+dx, y+dy, dx, dy, seen)
+				}
+				for _, s := range []int{1, -1} {
+					nx, ny := s*dy, s*dx
+					// The bend joins the side we come from and the side we leave by.
+					turns[y*4+x] = map[[2]int]int{{1, -1}: 0, {1, 1}: 1, {-1, 1}: 2, {-1, -1}: 3}[[2]int{nx - dx, ny - dy}]
+					if walk(x+nx, y+ny, nx, ny, seen) {
+						return true
+					}
+				}
+				return false
+			}
+			if !walk(0, v.Inlet, 1, 0, [16]bool{}) {
+				e.t.Fatalf("no way to %s", goal)
+			}
+			data, _ := json.Marshal(turns)
+			act(`{"turns":%s}`, data)
+		}
+	case KindMorse:
+		p, code := recode[MorsePage](e.t, page), ""
+		for _, signal := range recode[struct{ Signals [][]bool }](e.t, m.View()).Signals {
+			for _, c := range p.Codes {
+				if !slices.Equal(c.Signal, signal) {
+					continue
+				}
+				if digit := fmt.Sprint(c.Digit); e.edgeOK(string(p.Backwards)) {
+					code = digit + code
+				} else {
+					code += digit
+				}
+			}
+		}
+		act(`{"code":%q}`, code)
+	case KindTwister:
+		for round := range 3 {
+			text := recode[struct{ Text string }](e.t, m.View()).Text
+			for _, p := range recode[TwisterPage](e.t, page).Phrases {
+				if p.Text == text {
+					act(`{"round":%d,"word":%q}`, round, p.Word)
+					break
+				}
+			}
+		}
 	case KindRelay:
 		p := recode[RelayPage](e.t, page)
 		for round := range 2 {
@@ -424,7 +545,9 @@ func TestMalformedActionsAreIgnored(t *testing.T) {
 	for i := range b.Slots {
 		for _, a := range []string{``, `null`, `{}`, `[]`, `{"wire":-1}`, `{"wire":99}`, `{"key":-1}`, `{"key":9}`, `{"round":0,"key":"NOPE"}`, `{"press":false}`,
 			`{"move":"nowhere"}`, `{"code":"12"}`, `{"color":"pink"}`, `{"restart":true}`, `{"turn":"left"}`, `{"turn":"up","number":1}`,
-			`{"turn":"left","number":12}`, `{"bottle":"beer","level":3}`, `{"bottle":"mint"}`, `{"bottle":"mint","level":11}`, `{"round":0,"up":[true]}`} {
+			`{"turn":"left","number":12}`, `{"bottle":"beer","level":3}`, `{"bottle":"mint"}`, `{"bottle":"mint","level":11}`, `{"round":0,"up":[true]}`, `{"mole":8}`, `{"objects":["LUNE"]}`,
+			`{"icons":["sun"]}`, `{"slices":["olive","olive","olive","glue"]}`, `{"number":"1234"}`, `{"call":0,"pick":"eat"}`, `{"turns":[0]}`,
+			`{"turns":[9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9]}`, `{"round":0,"word":"NOPE"}`} {
 			if r := b.Act(i, json.RawMessage(a), t0); r != Ignored {
 				t.Errorf("slot %d, action %q: %v, want ignored", i, a, r)
 			}

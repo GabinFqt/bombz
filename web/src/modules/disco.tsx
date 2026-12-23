@@ -1,37 +1,23 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect } from 'preact/hooks'
 import type { ButtonColor } from '../net/protocol'
 import { sound } from '../sound'
 import { colorName, plural } from '../text'
 import { Rounds } from '../ui/bits'
+import { useLoop } from '../ui/useLoop'
 import type { ModuleUI } from './registry'
 
 const COLORS: ButtonColor[] = ['red', 'blue', 'yellow', 'white']
 const ON_MS = 480
 const OFF_MS = 260
-const PAUSE_MS = 1500
+const PAUSE_MS = 1300
 
 /** Plays the flashes in a loop, slowly enough to be safe for everybody's eyes. */
 function useFlashes(flashes: ButtonColor[], playing: boolean) {
-  const [lit, setLit] = useState<ButtonColor | null>(null)
+  const at = useLoop(flashes.flatMap((_, i) => [i ? OFF_MS : PAUSE_MS, ON_MS]), playing)
+  const lit = at % 2 ? flashes[(at - 1) / 2] : undefined
   useEffect(() => {
-    if (!playing) return
-    let i = 0
-    let timer = setTimeout(on, 700)
-    function on() {
-      setLit(flashes[i]!)
-      sound.note(COLORS.indexOf(flashes[i]!))
-      timer = setTimeout(off, ON_MS)
-    }
-    function off() {
-      setLit(null)
-      i = (i + 1) % flashes.length
-      timer = setTimeout(on, i === 0 ? PAUSE_MS : OFF_MS)
-    }
-    return () => {
-      clearTimeout(timer)
-      setLit(null)
-    }
-  }, [flashes.length, playing])
+    if (lit) sound.note(COLORS.indexOf(lit))
+  }, [at])
   return lit
 }
 

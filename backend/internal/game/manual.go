@@ -15,12 +15,21 @@ type Manual struct {
 	Safe     SafePage
 	Cocktail CocktailPage
 	Relay    RelayPage
+	Moles    MolesPage
+	Scale    ScalePage
+	Weather  WeatherPage
+	Pizza    PizzaPage
+	Phone    PhonePage
+	Pipes    PipesPage
+	Morse    MorsePage
+	Twister  TwisterPage
 }
 
 func newManual(rng *rand.Rand) *Manual {
 	return &Manual{
 		newWiresPage(rng), newButtonPage(rng), newGlyphsPage(rng), newMixupPage(rng), newMazePage(rng),
 		newSuspectPage(rng), newDiscoPage(rng), newSafePage(rng), newCocktailPage(rng), newRelayPage(rng),
+		newMolesPage(rng), newScalePage(rng), newWeatherPage(rng), newPizzaPage(rng), newPhonePage(rng), newPipesPage(rng), newMorsePage(rng), newTwisterPage(rng),
 	}
 }
 
@@ -47,6 +56,22 @@ func (m *Manual) Page(kind Kind) any {
 		return m.Cocktail
 	case KindRelay:
 		return m.Relay
+	case KindMoles:
+		return m.Moles
+	case KindScale:
+		return m.Scale
+	case KindWeather:
+		return m.Weather
+	case KindPizza:
+		return m.Pizza
+	case KindPhone:
+		return m.Phone
+	case KindPipes:
+		return m.Pipes
+	case KindMorse:
+		return m.Morse
+	case KindTwister:
+		return m.Twister
 	}
 	panic("game: no manual page for " + string(kind))
 }
@@ -80,6 +105,23 @@ func (m *Manual) Half(kind Kind, half int) any {
 			return RelayPage{Codes: m.Relay.Codes}
 		}
 		return RelayPage{Patterns: m.Relay.Patterns, Invert: m.Relay.Invert}
+	case KindScale:
+		return ScalePage{everyOther(m.Scale.Weights, half)}
+	case KindWeather:
+		return WeatherPage{everyOther(m.Weather.Cities, half)}
+	case KindPizza:
+		if half == 1 {
+			return PizzaPage{Eyes: m.Pizza.Eyes, Mouth: m.Pizza.Mouth}
+		}
+		return PizzaPage{Top: m.Pizza.Top, Skin: m.Pizza.Skin}
+	case KindPhone:
+		return PhonePage{everyOther(m.Phone.Callers, half)}
+	case KindPipes:
+		return PipesPage{Routes: everyOther(m.Pipes.Routes, half)}
+	case KindMorse:
+		return MorsePage{everyOther(m.Morse.Codes, half), m.Morse.Backwards}
+	case KindTwister:
+		return TwisterPage{everyOther(m.Twister.Phrases, half)}
 	}
 	return nil
 }

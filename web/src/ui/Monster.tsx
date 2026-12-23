@@ -39,7 +39,8 @@ export function Monster({ face, color }: { face: MonsterFace; color?: MonsterCol
   )
 }
 
-const WORDS = {
+/** How each feature is called in French. */
+export const traits = {
   eyes: { 1: 'un œil', 2: 'deux yeux', 3: 'trois yeux' },
   top: { horns: 'des cornes', hat: 'un chapeau', hair: 'trois cheveux', antennae: 'des antennes' },
   mouth: { smile: 'un sourire', sad: 'une moue triste', teeth: 'des dents', tongue: 'la langue tirée' },
@@ -47,4 +48,4 @@ const WORDS = {
 }
 
 /** For screen readers. */
-export const describe = (f: MonsterFace) => [WORDS.eyes[f.eyes], WORDS.top[f.top], WORDS.mouth[f.mouth], WORDS.skin[f.skin]].join(', ')
+export const describe = (f: MonsterFace) => [traits.eyes[f.eyes], traits.top[f.top], traits.mouth[f.mouth], traits.skin[f.skin]].join(', ')

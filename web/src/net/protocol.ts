@@ -41,6 +41,11 @@ export type Pour = { bottle: Bottle; level: number }
 export type RelayCode = { glyph: Glyph; name: string }
 export type RelayPattern = { name: string; up: boolean[] }
 
+export type MoleHat = 'helmet' | 'crown' | 'glasses' | 'bow' | 'mohawk' | 'mustache'
+export type WeatherIcon = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow' | 'wind'
+export type Topping = 'olive' | 'mushroom' | 'pepperoni' | 'pineapple' | 'anchovy'
+export type PipeTile = 'straight' | 'bend'
+
 /** For each kind of module: what the defuser sees, the manual page, the answer. */
 export type Modules = {
   wires: {
@@ -105,6 +110,59 @@ export type Modules = {
     page: { codes?: RelayCode[]; patterns?: RelayPattern[]; invert?: EdgeTest }
     answer: { up: boolean[] }
     action: { round: number; up: boolean[] }
+  }
+  moles: {
+    view: { holes: number; moles: { hole: number; hat: MoleHat }[]; hit: boolean[]; goal: number }
+    page: { hit: MoleHat[]; spare: MoleHat[] }
+    answer: { hit: MoleHat[] }
+    action: { mole: number }
+  }
+  scale: {
+    view: { left: string[]; choices: string[] }
+    page: { weights: { name: string; kilos: number }[] }
+    answer: { objects: string[] }
+    action: { objects: string[] }
+  }
+  weather: {
+    view: { city: string }
+    /** Morning, noon and evening. The phrase is one of the two for that icon. */
+    page: { cities: { name: string; times: { icon: WeatherIcon; phrase: 0 | 1 }[] }[] }
+    answer: { icons: WeatherIcon[] }
+    action: { icons: WeatherIcon[] }
+  }
+  pizza: {
+    view: { face: MonsterFace; color: MonsterColor }
+    /** For each value of a feature, the topping of one slice. */
+    page: { [F in keyof MonsterFace]?: Record<string, Topping> }
+    answer: { slices: Topping[] }
+    action: { slices: Topping[] }
+  }
+  phone: {
+    view: { caller: string; call: number; answered: boolean }
+    page: { callers: { name: string; number?: string }[] }
+    answer: { caller: string; number: string; answered: boolean }
+    action: { call: number; pick: 'answer' | 'reject' } | { number: string }
+  }
+  pipes: {
+    /** The inlet is a row on the left; there is one outlet on the right of each row. */
+    view: { valve: ButtonColor; inlet: number; outlets: Glyph[]; tiles: PipeTile[]; turns: number[] }
+    page: { routes: { color: ButtonColor; even: Glyph; odd: Glyph }[] }
+    answer: { outlet: Glyph }
+    action: { turns: number[] }
+  }
+  morse: {
+    /** For each digit, whether each flash is long. */
+    view: { signals: boolean[][] }
+    page: { codes: { signal: boolean[]; digit: number }[]; backwards: EdgeTest }
+    answer: { code: string }
+    action: { code: string }
+  }
+  twister: {
+    /** The missing word is written … in the text. */
+    view: { text: string; choices: string[]; done: number; rounds: number }
+    page: { phrases: { text: string; word: string }[] }
+    answer: { text: string; word: string }
+    action: { round: number; word: string }
   }
 }
 

@@ -83,6 +83,8 @@ export const sound = {
       noise(ctx, t, 1.8, 2400, 0.7)
       tone(ctx, t, { from: 130, to: 28, length: 1.2, type: 'sine', volume: 0.6 })
     }),
+  ring: () => play((ctx, t) => [0, 0.08, 0.16, 0.24, 0.5, 0.58, 0.66, 0.74].forEach((at, i) => tone(ctx, t, { from: i % 2 ? 1180 : 940, at, length: 0.09, type: 'triangle', volume: 0.14 }))),
+  beep: (ms: number) => play((ctx, t) => tone(ctx, t, { from: 620, length: ms / 1000, type: 'sine', volume: 0.2 })),
   /** One note for each disco color. */
   note: (n: number) => play((ctx, t) => tone(ctx, t, { from: [262, 330, 392, 523][n]!, length: 0.4, type: 'triangle', volume: 0.2 })),
 }
