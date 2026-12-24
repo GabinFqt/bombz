@@ -12,6 +12,11 @@ import (
 	"time"
 )
 
+func init() {
+	// Go does not know this one, and the Docker image has no list of types.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
+
 type asset struct {
 	body, zipped []byte
 	mime         string

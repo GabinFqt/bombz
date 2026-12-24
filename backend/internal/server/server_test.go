@@ -19,6 +19,7 @@ func start(t *testing.T) string {
 	static, err := Static(fstest.MapFS{
 		"index.html":      {Data: []byte("<!doctype html>" + strings.Repeat("bombz ", 100))},
 		"assets/app-1.js": {Data: []byte("1")},
+		"app.webmanifest": {Data: []byte("{}")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +154,9 @@ func TestStaticFiles(t *testing.T) {
 		if zipped := res.Header.Get("Content-Encoding") == "gzip"; zipped != (path == "/") {
 			t.Errorf("%s: gzip %v", path, zipped)
 		}
+	}
+	if res, err := http.Get(url + "/app.webmanifest"); err != nil || res.Header.Get("Content-Type") != "application/manifest+json" {
+		t.Error("browsers must recognize the manifest")
 	}
 	if res, err := http.Get(url + "/nope"); err != nil || res.StatusCode != http.StatusNotFound {
 		t.Error("unknown files must give a 404")

@@ -2,7 +2,7 @@
 
 Un jeu de désamorçage à plusieurs, dans le navigateur. Un joueur voit la bombe, les autres ont le manuel. Parlez vite.
 
-- De 2 à 8 joueurs, sur téléphone ou sur ordinateur, sans compte ni installation.
+- De 2 à 8 joueurs, sur téléphone ou sur ordinateur, sans compte. On peut l'installer sur l'écran d'accueil comme une application.
 - Une bombe en 3D à tourner du doigt : des modules devant et derrière, les piles, le numéro de série et le voyant sur les côtés.
 - Dix-huit modules et six chapitres, du tranquille au cauchemar, plus une bombe du jour et des bombes sur mesure.
 - Trois versions de chaque module, et un manuel de moins en moins bavard : guidé, puis sans conseils, puis sans noms et avec des pages qui ne servent à rien.

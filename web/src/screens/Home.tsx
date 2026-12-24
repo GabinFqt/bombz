@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import type { JoinError } from '../net/connection'
 import { invitedTo, play } from '../store'
 import { BigButton, Eyes, IconButton } from '../ui/bits'
+import { InstallButton } from '../ui/InstallButton'
 
 const ERRORS: Record<JoinError, string> = {
   notFound: 'Aucune partie avec ce code.',
@@ -43,6 +44,7 @@ export function Home() {
             onInput={(e) => setCode((e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '')))} />
           <IconButton icon="go" type="submit" label="Rejoindre" disabled={busy || code.length !== 4} />
         </form>
+        <InstallButton />
       </div>
     </main>
   )
