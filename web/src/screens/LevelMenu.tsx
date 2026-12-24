@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import type { Kind, Level, RoomState } from '../net/protocol'
+import type { Kind, Level, ManualStyle, RoomState } from '../net/protocol'
 import { daily, stars } from '../progress'
 import { closeLayer, send } from '../store'
 import { chapters, dayText, kindName, levelText, plural } from '../text'
@@ -93,14 +93,18 @@ function basketsOf(levels: Level[]) {
 
 function Custom({ levels, from }: { levels: Level[]; from?: Level }) {
   const baskets = basketsOf(levels)
-  const [level, setLevel] = useState<Level>(from ?? { id: 'custom', modules: 4, seconds: 360, glitches: 0, hurry: false, split: false, kinds: baskets.flatMap(([, kinds]) => kinds) })
+  const [level, setLevel] = useState<Level>(from ?? { id: 'custom', modules: 4, seconds: 360, glitches: 0, needies: 0, strikes: 3, grade: 1, manual: 'guided', hurry: false, split: false, kinds: baskets.flatMap(([, kinds]) => kinds) })
   const set = (change: Partial<Level>) => setLevel({ ...level, ...change })
   const toggle = (k: Kind) => set({ kinds: level.kinds.includes(k) ? level.kinds.filter((o) => o !== k) : [...level.kinds, k] })
   return (
     <section class="chapter custom">
-      <Stepper label="Modules" value={level.modules} min={1} max={6} onChange={(modules) => set({ modules })} />
+      <Stepper label="Modules" value={level.modules} min={1} max={8} onChange={(modules) => set({ modules })} />
       <Stepper label="Minutes" value={level.seconds / 60} min={1} max={15} onChange={(minutes) => set({ seconds: minutes * 60 })} />
       <Stepper label="Pannes" value={level.glitches} min={0} max={4} onChange={(glitches) => set({ glitches })} />
+      <Stepper label="Modules capricieux" value={level.needies} min={0} max={2} onChange={(needies) => set({ needies })} />
+      <Stepper label="Erreurs avant l’explosion" value={level.strikes} min={1} max={3} onChange={(strikes) => set({ strikes })} />
+      <Options label="Difficulté des modules" names={GRADES} value={level.grade} onChange={(grade) => set({ grade })} />
+      <Options label="Manuel" names={MANUALS} value={level.manual} onChange={(manual) => set({ manual })} />
       <Switch label="Le chrono accélère à chaque erreur" on={level.hurry} onChange={(hurry) => set({ hurry })} />
       <Switch label="Pages du manuel coupées en deux (dès 2 experts)" on={level.split} onChange={(split) => set({ split })} />
       {baskets.map(([name, kinds]) => (
@@ -113,6 +117,18 @@ function Custom({ levels, from }: { levels: Level[]; from?: Level }) {
     </section>
   )
 }
+
+const GRADES: [number, string][] = [[1, 'Normale'], [2, 'Corsée'], [3, 'Infernale']]
+const MANUALS: [ManualStyle, string][] = [['guided', 'Guidé'], ['bare', 'Sans conseils'], ['blind', 'Anonyme']]
+
+type OptionsProps<T> = { label: string; names: [T, string][]; value: T; onChange: (value: T) => void }
+
+const Options = <T,>({ label, names, value, onChange }: OptionsProps<T>) => (
+  <fieldset>
+    <legend>{label}</legend>
+    <div class="chips">{names.map(([v, name]) => <button key={name} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{name}</button>)}</div>
+  </fieldset>
+)
 
 type StepperProps = { label: string; value: number; min: number; max: number; onChange: (value: number) => void }
 

@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks'
 import type { Modules } from '../net/protocol'
-import { edgeText } from '../text'
 import { Rounds } from '../ui/bits'
 import { GlyphIcon } from '../ui/GlyphIcon'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 type PanelProps = { view: Modules['relay']['view']; act: (action: Modules['relay']['action']) => void }
@@ -18,7 +18,7 @@ function Levers({ view, act }: PanelProps) {
   const [up, setUp] = useState(() => Array.from({ length: view.levers }, () => false))
   return (
     <>
-      <div class="levers">
+      <div class="levers" style={{ gridTemplateColumns: `repeat(${view.levers}, minmax(0, 1fr))` }}>
         {up.map((on, i) => (
           <button key={i} type="button" aria-pressed={on} aria-label={`Levier ${i + 1}, ${on ? 'en haut' : 'en bas'}`} onClick={() => setUp(up.map((v, j) => (i === j ? !v : v)))}>
             <Lever up={on} />
@@ -37,7 +37,7 @@ export const relay: ModuleUI<'relay'> = {
   hint: 'Décris le dessin. Les experts doivent se parler pour trouver.',
 
   Mini: ({ view }) => (
-    <span class="mini-relay">
+    <span class="mini-relay" style={{ gridTemplateColumns: `1.6fr repeat(${view.levers}, 1fr)` }}>
       <GlyphIcon name={view.glyph} />
       {Array.from({ length: view.levers }, (_, i) => <Lever key={i} up={false} />)}
     </span>
@@ -52,24 +52,25 @@ export const relay: ModuleUI<'relay'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Le relais</h2>
+      <Title>Le relais</Title>
       {page.codes && (
         <>
-          <p>Le démineur décrit un dessin. Trouve son nom de code{page.patterns ? '.' : ' et donne-le à l’autre expert.'}</p>
+          <Advice>Le démineur décrit un dessin. Trouve son nom de code{page.patterns ? '.' : ' et donne-le à l’autre expert.'}</Advice>
           <ul class="codes">{page.codes.map((c) => <li key={c.glyph}><GlyphIcon name={c.glyph} /><b>{c.name}</b></li>)}</ul>
         </>
       )}
       {page.patterns && (
         <>
-          <p>{page.codes ? 'Puis cherche ce nom de code' : 'L’autre expert te donne un nom de code. Cherche-le'} : voici les leviers, de gauche à droite.</p>
+          <Advice>{page.codes ? 'Puis cherche ce nom de code' : 'L’autre expert te donne un nom de code. Cherche-le'} : voici les leviers, de gauche à droite.</Advice>
           <ul class="patterns">
             {page.patterns.map((p) => <li key={p.name}><b>{p.name}</b><span role="img" aria-label={words(p.up)}>{p.up.map((v, i) => <Lever key={i} up={v} />)}</span></li>)}
           </ul>
-          {page.invert && <p>Si la bombe a ceci : <b>{edgeText[page.invert]}</b>, inverse tous les leviers.</p>}
         </>
       )}
     </>
   ),
+
+  note: (n) => (n.effect === 'invert' ? 'mets tous les leviers à l’inverse : haut devient bas.' : 'lis les leviers de droite à gauche.'),
 
   explain: ({ up }) => `Il fallait mettre les leviers ainsi : ${words(up)}.`,
 }

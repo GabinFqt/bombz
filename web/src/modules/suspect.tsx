@@ -1,9 +1,10 @@
 import { CodePad } from '../ui/CodePad'
 import { describe, Monster } from '../ui/Monster'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 export const suspect: ModuleUI<'suspect'> = {
-  hint: 'Décris-le bien : ils sont douze à se ressembler.',
+  hint: 'Décris-le bien : ils sont nombreux à se ressembler.',
 
   Mini: ({ view }) => <Monster {...view} />,
 
@@ -16,8 +17,8 @@ export const suspect: ModuleUI<'suspect'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Les suspects</h2>
-      <p>Trouve qui est sur la bombe et donne son code. C’est une photocopie : la couleur ne t’aidera pas.</p>
+      <Title>Les suspects</Title>
+      <Advice>Trouve qui est sur la bombe et donne son code. C’est une photocopie : la couleur ne t’aidera pas.</Advice>
       <ul class="suspects">
         {page.suspects.map((s) => (
           <li key={s.code}>

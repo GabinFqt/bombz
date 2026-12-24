@@ -23,17 +23,34 @@ type Manual struct {
 	Pipes    PipesPage
 	Morse    MorsePage
 	Twister  TwisterPage
+	Baby     BabyPage
 }
 
-func newManual(rng *rand.Rand) *Manual {
+func newManual(rng *rand.Rand, g Grade, maxStrikes int) *Manual {
 	return &Manual{
-		newWiresPage(rng), newButtonPage(rng), newGlyphsPage(rng), newMixupPage(rng), newMazePage(rng),
-		newSuspectPage(rng), newDiscoPage(rng), newSafePage(rng), newCocktailPage(rng), newRelayPage(rng),
-		newMolesPage(rng), newScalePage(rng), newWeatherPage(rng), newPizzaPage(rng), newPhonePage(rng), newPipesPage(rng), newMorsePage(rng), newTwisterPage(rng),
+		Wires:    newWiresPage(rng, g),
+		Button:   newButtonPage(rng, g),
+		Glyphs:   newGlyphsPage(rng, g),
+		Mixup:    newMixupPage(rng, g),
+		Maze:     newMazePage(rng, g),
+		Suspect:  newSuspectPage(rng, g),
+		Disco:    newDiscoPage(rng, g, maxStrikes),
+		Safe:     newSafePage(rng, g),
+		Cocktail: newCocktailPage(rng, g),
+		Relay:    newRelayPage(rng, g),
+		Moles:    newMolesPage(rng, g),
+		Scale:    newScalePage(rng, g),
+		Weather:  newWeatherPage(rng, g),
+		Pizza:    newPizzaPage(rng, g),
+		Phone:    newPhonePage(rng, g),
+		Pipes:    newPipesPage(rng, g),
+		Morse:    newMorsePage(rng, g),
+		Twister:  newTwisterPage(rng, g),
+		Baby:     newBabyPage(rng),
 	}
 }
 
-// Page returns the page about one kind of module.
+// Page returns the page about one kind of module, or nil if there is none.
 func (m *Manual) Page(kind Kind) any {
 	switch kind {
 	case KindWires:
@@ -72,20 +89,30 @@ func (m *Manual) Page(kind Kind) any {
 		return m.Morse
 	case KindTwister:
 		return m.Twister
+	case KindBaby:
+		return m.Baby
+	case KindCooker: // needs no explanation
+		return nil
 	}
 	panic("game: no manual page for " + string(kind))
 }
 
+// Notes returns the exceptions to the rules of a page.
+func (m *Manual) Notes(kind Kind) []Note {
+	if page, ok := m.Page(kind).(interface{ notes() []Note }); ok {
+		return page.notes()
+	}
+	return nil
+}
+
 // Half returns one half of a page, 1 or 2, for two experts to share. It returns
-// nil for the pages that cannot be cut.
+// nil for the pages that cannot be cut. The notes are apart: they go with both.
 func (m *Manual) Half(kind Kind, half int) any {
 	switch kind {
 	case KindWires:
 		page := WiresPage{}
-		for n, rules := range m.Wires {
-			if (n >= 5) == (half == 2) {
-				page[n] = rules
-			}
+		for _, n := range everyOther(m.Wires.counts(), half) {
+			page[n] = m.Wires[n]
 		}
 		return page
 	case KindMixup:
@@ -95,7 +122,7 @@ func (m *Manual) Half(kind Kind, half int) any {
 	case KindSuspect:
 		return SuspectPage{everyOther(m.Suspect.Suspects, half)}
 	case KindSafe:
-		return SafePage{everyOther(m.Safe.Rows, half), m.Safe.LeftIfEven}
+		return SafePage{Rows: everyOther(m.Safe.Rows, half), LeftIfEven: m.Safe.LeftIfEven}
 	case KindCocktail:
 		page := m.Cocktail
 		page.Recipes = everyOther(page.Recipes, half)
@@ -104,22 +131,19 @@ func (m *Manual) Half(kind Kind, half int) any {
 		if half == 1 {
 			return RelayPage{Codes: m.Relay.Codes}
 		}
-		return RelayPage{Patterns: m.Relay.Patterns, Invert: m.Relay.Invert}
+		return RelayPage{Patterns: m.Relay.Patterns}
 	case KindScale:
-		return ScalePage{everyOther(m.Scale.Weights, half)}
+		return ScalePage{Weights: everyOther(m.Scale.Weights, half)}
 	case KindWeather:
-		return WeatherPage{everyOther(m.Weather.Cities, half)}
+		return WeatherPage{Cities: everyOther(m.Weather.Cities, half)}
 	case KindPizza:
-		if half == 1 {
-			return PizzaPage{Eyes: m.Pizza.Eyes, Mouth: m.Pizza.Mouth}
-		}
-		return PizzaPage{Top: m.Pizza.Top, Skin: m.Pizza.Skin}
+		return PizzaPage{Tables: everyOther(m.Pizza.Tables, half)}
 	case KindPhone:
-		return PhonePage{everyOther(m.Phone.Callers, half)}
+		return PhonePage{Callers: everyOther(m.Phone.Callers, half)}
 	case KindPipes:
 		return PipesPage{Routes: everyOther(m.Pipes.Routes, half)}
 	case KindMorse:
-		return MorsePage{everyOther(m.Morse.Codes, half), m.Morse.Backwards}
+		return MorsePage{Codes: everyOther(m.Morse.Codes, half)}
 	case KindTwister:
 		return TwisterPage{everyOther(m.Twister.Phrases, half)}
 	}

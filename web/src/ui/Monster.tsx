@@ -22,6 +22,12 @@ const SKINS: Record<MonsterFace['skin'], ComponentChildren> = {
   stripes: <path d="M-42 4h14M42 4H28M-42 17h14M42 17H28M-42 32h84" stroke="#1b1b22" stroke-width="6" opacity=".45" />,
 }
 const EYES = { 1: [0], 2: [-15, 15], 3: [-24, 0, 24] }
+const EXTRAS: Record<MonsterFace['extra'], (lastEye: number) => ComponentChildren> = {
+  none: () => null,
+  monocle: (x) => <><circle cx={x} cy="-14" r="19" {...line} stroke-width={4} /><path d={`M${x + 14} 0Q${x + 20} 24 ${x + 6} 44`} {...line} stroke-width={3} /></>,
+  scar: () => <path d="M-32-24-12-42M-31-34l8 8M-23-41l8 8" {...line} stroke-width={4} />,
+  tie: () => <path d="M-7 25H7L3 32l7 15-10 9-10-9 7-15z" {...line} stroke-width={3} fill="#1b1b22" />,
+}
 
 /** Without a color, the monster looks like a photocopy. */
 export function Monster({ face, color }: { face: MonsterFace; color?: MonsterColor }) {
@@ -35,6 +41,7 @@ export function Monster({ face, color }: { face: MonsterFace; color?: MonsterCol
         <g key={x} transform={`translate(${x} -14)`}><circle r={r} {...line} stroke-width={3} fill="#fff" /><circle cx="2" r={r * 0.45} /></g>
       ))}
       {MOUTHS[face.mouth]}
+      {EXTRAS[face.extra](EYES[face.eyes].at(-1)!)}
     </svg>
   )
 }
@@ -45,7 +52,8 @@ export const traits = {
   top: { horns: 'des cornes', hat: 'un chapeau', hair: 'trois cheveux', antennae: 'des antennes' },
   mouth: { smile: 'un sourire', sad: 'une moue triste', teeth: 'des dents', tongue: 'la langue tirée' },
   skin: { plain: 'la peau unie', spots: 'des taches', stripes: 'des rayures' },
+  extra: { none: 'rien de plus', monocle: 'un monocle', scar: 'une cicatrice', tie: 'une cravate' },
 }
 
 /** For screen readers. */
-export const describe = (f: MonsterFace) => [traits.eyes[f.eyes], traits.top[f.top], traits.mouth[f.mouth], traits.skin[f.skin]].join(', ')
+export const describe = (f: MonsterFace) => [traits.eyes[f.eyes], traits.top[f.top], traits.mouth[f.mouth], traits.skin[f.skin], ...(f.extra === 'none' ? [] : [traits.extra[f.extra]])].join(', ')

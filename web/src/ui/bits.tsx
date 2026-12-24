@@ -35,10 +35,10 @@ export const PlayerFace = ({ player, mood }: { player: Player; mood?: Mood }) =>
   <Face color={PLAYER_COLORS[player.color % PLAYER_COLORS.length]!} mood={mood} />
 )
 
-export function Strikes({ count }: { count: number }) {
+export function Strikes({ count, max }: { count: number; max: number }) {
   return (
-    <div class="strikes" role="img" aria-label={`${count} sur 3 erreurs`}>
-      {[0, 1, 2].map((i) => (
+    <div class="strikes" role="img" aria-label={`${count} sur ${max} erreurs`}>
+      {Array.from({ length: max }, (_, i) => (
         <svg key={i} viewBox="0 0 26 26" class={i < count ? 'on' : ''}>
           <path d="M5 5 21 21M21 5 5 21" />
         </svg>

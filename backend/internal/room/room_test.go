@@ -231,7 +231,7 @@ func TestNamesAreCleaned(t *testing.T) {
 // Every module must be explained in full, whatever the number of experts.
 func TestPagesAreDealtInFull(t *testing.T) {
 	for experts := 1; experts <= 7; experts++ {
-		for _, level := range []string{"1-1", "2-3", "5-3"} {
+		for _, level := range []string{"1-1", "2-3", "4-1", "5-3"} {
 			tb := sit(t, experts+1)
 			tb.do(0, Command{Type: "setLevel", Level: level})
 			tb.do(0, Command{Type: "start"})
@@ -242,7 +242,7 @@ func TestPagesAreDealtInFull(t *testing.T) {
 				}
 				halves := map[game.Kind]int{}
 				for _, ref := range p.pages {
-					got[ref] = true
+					got[pageRef{Kind: ref.Kind, Half: ref.Half}] = true
 					halves[ref.Kind]++
 					if ref.Half > 0 && experts == 1 {
 						t.Errorf("%s: an expert alone got half a %s page", level, ref.Kind)
@@ -255,11 +255,80 @@ func TestPagesAreDealtInFull(t *testing.T) {
 				}
 			}
 			for _, k := range tb.room.bomb.Kinds() {
-				if !got[pageRef{Kind: k}] && !(got[pageRef{k, 1}] && got[pageRef{k, 2}]) {
+				if !got[pageRef{Kind: k}] && !(got[pageRef{Kind: k, Half: 1}] && got[pageRef{Kind: k, Half: 2}]) {
 					t.Errorf("%s: %d experts do not have the whole %s page", level, experts, k)
 				}
 			}
 		}
+	}
+}
+
+// A blind manual says nothing about which pages matter.
+func TestABlindManualHidesWhatItIsAbout(t *testing.T) {
+	for _, experts := range []int{1, 3} {
+		tb := sit(t, experts+1)
+		tb.do(0, Command{Type: "setLevel", Level: "4-3"})
+		tb.do(0, Command{Type: "start"})
+		numbers, useless, notes := map[int]pageRef{}, 0, 0
+		for i := 1; i <= experts; i++ {
+			for _, page := range tb.conns[i].state(t).Manual {
+				if other, ok := numbers[page.Number]; page.Number == 0 || ok && other != page.pageRef {
+					t.Errorf("%+v and %+v have the same number", page.pageRef, other)
+				}
+				numbers[page.Number] = page.pageRef
+				if len(page.Notes) > 0 {
+					t.Errorf("the %s page tells its exceptions", page.Kind)
+				}
+				if page.Kind == kindNotes {
+					notes++
+				}
+				if slices.Contains(tb.room.bomb.Decoys, page.Kind) {
+					useless++
+				}
+			}
+		}
+		if useless != 4 || notes != 1 {
+			t.Errorf("%d experts: %d useless pages and %d pages of notes", experts, useless, notes)
+		}
+	}
+}
+
+func TestNeedyModulesWakeUpByThemselves(t *testing.T) {
+	tb := sit(t, 2)
+	tb.do(0, Command{Type: "setLevel", Level: "5-2"})
+	tb.do(0, Command{Type: "start"})
+	if s := tb.conns[0].state(t); len(s.Bomb.Needies) != 2 || s.Bomb.Needies[0].Awake {
+		t.Fatalf("needy modules must start asleep: %+v", s.Bomb.Needies)
+	}
+	move := func(at time.Duration) {
+		tb.room.mu.Lock()
+		defer tb.room.mu.Unlock()
+		tb.time = tb.room.started.Add(at)
+		tb.room.settle()
+		tb.room.broadcast()
+	}
+	move(46 * time.Second)
+	for i, n := range tb.conns[0].state(t).Bomb.Needies {
+		if !n.Awake || n.LeftMs != 25000 {
+			t.Fatalf("not awake: %+v", n)
+		}
+		gift := "vent"
+		if n.Kind == game.KindBaby {
+			gift = tb.room.bomb.Manual.Baby.Wants[n.Cry]
+		}
+		tb.do(1, Command{Type: "tend", Needy: i, Gift: gift})
+		if !tb.conns[0].state(t).Bomb.Needies[i].Awake {
+			t.Error("only the defuser can calm it down")
+		}
+		tb.do(0, Command{Type: "tend", Needy: i, Gift: gift})
+		if s := tb.conns[0].state(t); s.Bomb.Needies[i].Awake || s.Status.Strikes != 0 {
+			t.Errorf("the right gift must calm it down: %+v", s.Bomb.Needies[i])
+		}
+	}
+	move(100 * time.Second)
+	move(130 * time.Second)
+	if s := tb.conns[1].state(t); s.Phase != Ended || s.Result.Strikes != 2 || s.Result.Fatal == nil {
+		t.Errorf("two neglected modules are fatal in chapter 5: %+v", s.Result)
 	}
 }
 
@@ -363,6 +432,7 @@ func TestConcurrentUse(t *testing.T) {
 			for n := range 200 {
 				tb.do(i, Command{Type: "start"})
 				tb.do(i, Command{Type: "act", Slot: n % 6, Action: json.RawMessage(fmt.Sprintf(`{"wire":%d,"key":%d,"press":%t}`, n%3, n%4, n%2 == 0))})
+				tb.do(i, Command{Type: "tend", Needy: n % 2, Gift: "vent"})
 				tb.do(i, Command{Type: "toLobby"})
 				conn := &fakeConn{}
 				tb.room.Connect(tb.tokens[i], conn)

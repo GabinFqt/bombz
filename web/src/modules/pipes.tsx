@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
-import type { Modules, PipeTile } from '../net/protocol'
+import type { ButtonColor, Modules, PipeTile } from '../net/protocol'
 import { colorName } from '../text'
 import { GlyphIcon, glyphName } from '../ui/GlyphIcon'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 // Sides of a tile, as bits. A quarter turn clockwise shifts them by one.
@@ -11,25 +12,31 @@ const PATHS: Record<PipeTile, string> = { straight: 'M50-2v104', bend: 'M50-2q0 
 
 type View = Modules['pipes']['view']
 
-/** Follows the water: which tiles get wet, and which outlet it reaches if none leaks. */
-function flow({ tiles, inlet, outlets }: View, turns: number[]) {
+/** Follows the water from each valve: which tiles get wet, and the outlets that it reaches. */
+function flow({ tiles, valves, outlets }: View, turns: number[]) {
   const size = outlets.length
   const wet = new Set<number>()
-  let [row, col, from] = [inlet, 0, WEST]
-  while (row >= 0 && row < size && col >= 0) {
-    if (col === size) return { wet, outlet: row }
-    const cell = row * size + col
-    const shape = SHAPES[tiles[cell]!]
-    const turn = turns[cell]! % 4
-    const open = ((shape << turn) | (shape >> (4 - turn))) & 15
-    if (!(open & from)) break
-    wet.add(cell)
-    const exit = open & ~from
-    row += exit === SOUTH ? 1 : exit === NORTH ? -1 : 0
-    col += exit === EAST ? 1 : exit === WEST ? -1 : 0
-    from = ((exit << 2) | (exit >> 2)) & 15
+  const reached: number[] = []
+  for (const valve of valves) {
+    let [row, col, from] = [valve.row, 0, WEST]
+    while (row >= 0 && row < size && col >= 0) {
+      if (col === size) {
+        reached.push(row)
+        break
+      }
+      const cell = row * size + col
+      const shape = SHAPES[tiles[cell]!]
+      const turn = turns[cell]! % 4
+      const open = ((shape << turn) | (shape >> (4 - turn))) & 15
+      if (!(open & from)) break
+      wet.add(cell)
+      const exit = open & ~from
+      row += exit === SOUTH ? 1 : exit === NORTH ? -1 : 0
+      col += exit === EAST ? 1 : exit === WEST ? -1 : 0
+      from = ((exit << 2) | (exit >> 2)) & 15
+    }
   }
-  return { wet }
+  return { wet, reached }
 }
 
 const Tile = ({ tile, turn }: { tile: PipeTile; turn: number }) => (
@@ -39,13 +46,14 @@ const Tile = ({ tile, turn }: { tile: PipeTile; turn: number }) => (
 function Grid({ view, act }: { view: View; act: (action: Modules['pipes']['action']) => void }) {
   const [turns, setTurns] = useState(view.turns)
   const size = view.outlets.length
-  const { wet, outlet } = flow(view, turns)
+  const { wet, reached } = flow(view, turns)
+  const leaks = reached.length < view.valves.length
   return (
     <>
       <div class="pipes">
         {view.outlets.map((glyph, row) => (
-          <div key={glyph} class="pipes-row">
-            <span>{row === view.inlet && <i class={`valve ${view.valve}`} role="img" aria-label={`Vanne ${colorName[view.valve]}`} />}</span>
+          <div key={glyph} class="pipes-row" style={{ gridTemplateColumns: `26px repeat(${size}, minmax(0, 1fr)) 42px` }}>
+            <span>{view.valves.filter((v) => v.row === row).map(({ color }) => <i key={color} class={`valve ${color}`} role="img" aria-label={`Vanne ${colorName[color]}`} />)}</span>
             {view.tiles.slice(row * size, (row + 1) * size).map((tile, col) => {
               const cell = row * size + col
               return (
@@ -54,12 +62,12 @@ function Grid({ view, act }: { view: View; act: (action: Modules['pipes']['actio
                 </button>
               )
             })}
-            <span class={outlet === row ? 'reached' : ''}><GlyphIcon name={glyph} /></span>
+            <span class={reached.includes(row) ? 'reached' : ''}><GlyphIcon name={glyph} /></span>
           </div>
         ))}
       </div>
-      <button type="button" class="plain dark" disabled={outlet === undefined} onClick={() => act({ turns: turns.map((t) => t % 4) })}>
-        {outlet === undefined ? 'Ça fuit !' : 'Ouvrir la vanne'}
+      <button type="button" class="plain dark" disabled={leaks} onClick={() => act({ turns: turns.map((t) => t % 4) })}>
+        {leaks ? 'Ça fuit !' : view.valves.length > 1 ? 'Ouvrir les vannes' : 'Ouvrir la vanne'}
       </button>
     </>
   )
@@ -74,8 +82,8 @@ export const pipes: ModuleUI<'pipes'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Où va l’eau ?</h2>
-      <p>Demande la couleur de la vanne, à gauche des tuyaux. L’eau doit sortir devant ce dessin :</p>
+      <Title>Où va l’eau ?</Title>
+      <Advice rule="L’eau sort devant ce dessin.">Demande la couleur de la vanne, à gauche des tuyaux. L’eau doit sortir devant ce dessin :</Advice>
       <table class="translate routes">
         <thead><tr><th scope="col">Vanne</th><th scope="col">Série paire</th><th scope="col">Série impaire</th></tr></thead>
         <tbody>
@@ -87,5 +95,5 @@ export const pipes: ModuleUI<'pipes'> = {
     </>
   ),
 
-  explain: ({ outlet }) => `Il fallait envoyer l’eau vers ce dessin : ${glyphName[outlet]}.`,
+  explain: ({ routes }) => `Il fallait envoyer l’eau ainsi : ${(Object.keys(routes) as ButtonColor[]).map((color) => `vanne ${colorName[color]} vers ${glyphName[routes[color]!]}`).join(', ')}.`,
 }

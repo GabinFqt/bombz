@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Bottle, Modules, Pour } from '../net/protocol'
-import { edgeText } from '../text'
+import { Choice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 const BOTTLES: Record<Bottle, { name: string; color: string }> = {
@@ -9,23 +9,22 @@ const BOTTLES: Record<Bottle, { name: string; color: string }> = {
   mint: { name: 'Menthe', color: '#1fa35c' },
   coconut: { name: 'Coco', color: '#ffffff' },
 }
-const LEVEL_MS = 650
-const LEVEL = 19 // height of a level in the drawing
 const BOTTOM = 204
+const DEPTH = 190 // of the glass, in the drawing
 
 type PanelProps = { view: Modules['cocktail']['view']; act: (action: Pour) => void }
 
-const layer = (from: number, to: number) => ({ y: BOTTOM - to * LEVEL, height: Math.max(0, to - from) * LEVEL })
+const layer = (from: number, to: number, levels: number) => ({ y: BOTTOM - (to * DEPTH) / levels, height: (Math.max(0, to - from) * DEPTH) / levels })
 const reached = (poured: Pour[]) => poured.at(-1)?.level ?? 0
 
 function Glass({ levels, poured, live }: { levels: number; poured: Pour[]; live?: preact.Ref<SVGRectElement> }) {
   return (
     <svg class="glass" viewBox="0 0 136 214" aria-hidden="true">
       <rect x="8" y="4" width="88" height="204" class="empty-glass" />
-      {poured.map((p, i) => <rect key={i} x="8" width="88" fill={BOTTLES[p.bottle].color} {...layer(i ? poured[i - 1]!.level : 0, p.level)} />)}
+      {poured.map((p, i) => <rect key={i} x="8" width="88" fill={BOTTLES[p.bottle].color} {...layer(i ? poured[i - 1]!.level : 0, p.level, levels)} />)}
       <rect ref={live} x="8" width="88" height="0" />
       {Array.from({ length: levels }, (_, i) => (
-        <g key={i}><path d={`M78 ${BOTTOM - (i + 1) * LEVEL}h22`} /><text x="106" y={BOTTOM - (i + 1) * LEVEL + 5}>{i + 1}</text></g>
+        <g key={i} transform={`translate(0 ${layer(0, i + 1, levels).y})`}><path d="M78 0h22" /><text x="106" y="5">{i + 1}</text></g>
       ))}
       <path d="M6 4v202h92V4" class="sides" />
     </svg>
@@ -38,10 +37,10 @@ function Bar({ view, act }: PanelProps) {
   const [pouring, setPouring] = useState<Bottle | null>(null)
   const from = reached(view.poured)
 
-  const level = () => Math.min(view.levels, from + (performance.now() - pour.current!.start) / LEVEL_MS)
+  const level = () => Math.min(view.levels, from + (performance.now() - pour.current!.start) / view.flow)
 
   function draw(to: number) {
-    const { y, height } = layer(from, to)
+    const { y, height } = layer(from, to, view.levels)
     live.current?.setAttribute('y', String(y))
     live.current?.setAttribute('height', String(height))
   }
@@ -98,41 +97,34 @@ function Bar({ view, act }: PanelProps) {
 }
 
 export const cocktail: ModuleUI<'cocktail'> = {
-  hint: 'Garde le doigt sur une bouteille pour verser. Lâche au bon niveau\u00a0!',
+  hint: 'Épelle bien le nom. Lâche la bouteille au bon niveau\u00a0!',
 
   Mini: ({ view }) => <Glass levels={view.levels} poured={view.poured} />,
 
   Panel: ({ view, act }) => (
     <div class="cocktail-panel">
       <p class="drink-name">{view.name}</p>
+      <p class="how">Maintiens une bouteille pour verser</p>
       <Bar view={view} act={act} />
     </div>
   ),
 
-  Page: ({ page }) => {
-    const [at, setAt] = useState<number | null>(null)
-    return (
-      <>
-        <h2>La carte des cocktails</h2>
-        <div class="said drinks" role="group" aria-label="Nom du cocktail">
-          {page.recipes.map((r, i) => <button key={r.name} type="button" aria-pressed={i === at} onClick={() => setAt(i)}>{r.name}</button>)}
-        </div>
-        {at === null ? (
-          <p>Choisis le nom écrit sur la bombe. Fais-le épeler si besoin !</p>
-        ) : (
+  Page: ({ page }) => (
+    <>
+      <Title>La carte des cocktails</Title>
+      <Choice items={page.recipes} name={(r) => r.name} label="Nom du cocktail" class="said drinks" prompt="Choisis le nom écrit sur la bombe. Fais-le épeler si besoin !">
+        {(recipe) => (
           <ol class="first">
-            {page.recipes[at]!.pours.map((p) => (
+            {recipe.pours.map((p) => (
               <li key={p.bottle}><i class="drop" style={{ background: BOTTLES[p.bottle].color }} />{BOTTLES[p.bottle].name}<b>jusqu’à {p.level}</b></li>
             ))}
           </ol>
         )}
-        <h3>Rupture de stock</h3>
-        <p>Si la bombe a {stock(edgeText[page.edge])} : mets <b>{BOTTLES[page.instead].name}</b> à la place de <b>{BOTTLES[page.missing].name}</b>.</p>
-      </>
-    )
-  },
+      </Choice>
+    </>
+  ),
+
+  note: (n) => (n.effect === 'swap' ? `dans le verre, remplace ${BOTTLES[n.from as Bottle].name} par ${BOTTLES[n.to as Bottle].name}.` : ''),
 
   explain: ({ bottle, level }) => `Il fallait verser ${BOTTLES[bottle].name} jusqu’à ${level}.`,
 }
-
-const stock = (edge: string) => (/^(numéro|voyant)/.test(edge) ? `un ${edge}` : edge)

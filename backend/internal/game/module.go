@@ -71,44 +71,44 @@ type Module interface {
 // holding a button, which must be dropped if the defuser disconnects.
 type canceler interface{ Cancel() }
 
-func newModule(kind Kind, m *Manual, edge Edgework, rng *rand.Rand) Module {
+func newModule(kind Kind, m *Manual, edge Edgework, g Grade, rng *rand.Rand) Module {
 	switch kind {
 	case KindWires:
 		return newWires(m.Wires, edge, rng)
 	case KindButton:
-		return newButton(m.Button, edge, rng)
+		return newButton(m.Button, edge, g, rng)
 	case KindGlyphs:
 		return newGlyphs(m.Glyphs, edge, rng)
 	case KindMixup:
-		return newMixup(m.Mixup, rng)
+		return newMixup(m.Mixup, g, rng)
 	case KindMaze:
-		return newMaze(m.Maze, rng)
+		return newMaze(m.Maze, g, rng)
 	case KindSuspect:
 		return newSuspect(m.Suspect, rng)
 	case KindDisco:
-		return newDisco(m.Disco, rng)
+		return newDisco(m.Disco, edge, g, rng)
 	case KindSafe:
 		return newSafe(m.Safe, edge, rng)
 	case KindCocktail:
-		return newCocktail(m.Cocktail, edge, rng)
+		return newCocktail(m.Cocktail, edge, g, rng)
 	case KindRelay:
 		return newRelay(m.Relay, edge, rng)
 	case KindMoles:
-		return newMoles(m.Moles, rng)
+		return newMoles(m.Moles, edge, g, rng)
 	case KindScale:
-		return newScale(m.Scale, rng)
+		return newScale(m.Scale, edge, g, rng)
 	case KindWeather:
-		return newWeather(m.Weather, rng)
+		return newWeather(m.Weather, edge, rng)
 	case KindPizza:
-		return newPizza(m.Pizza, rng)
+		return newPizza(m.Pizza, edge, g, rng)
 	case KindPhone:
-		return newPhone(m.Phone, rng)
+		return newPhone(m.Phone, edge, g, rng)
 	case KindPipes:
-		return newPipes(m.Pipes, edge, rng)
+		return newPipes(m.Pipes, edge, g, rng)
 	case KindMorse:
-		return newMorse(m.Morse, edge, rng)
+		return newMorse(m.Morse, edge, g, rng)
 	case KindTwister:
-		return newTwister(m.Twister, rng)
+		return newTwister(m.Twister, g, rng)
 	}
 	panic("game: unknown module kind " + string(kind))
 }

@@ -1,7 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import type { Topping } from '../net/protocol'
+import type { Modules, MonsterFace, Topping } from '../net/protocol'
+import { Rounds } from '../ui/bits'
 import { describe, Monster, traits } from '../ui/Monster'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 const TOPPINGS: Record<Topping, { name: string; drawing: ComponentChildren }> = {
@@ -15,50 +17,57 @@ const ALL = Object.keys(TOPPINGS) as Topping[]
 
 const Icon = ({ name }: { name: Topping }) => <svg class="topping" viewBox="0 0 48 48" aria-hidden="true">{TOPPINGS[name].drawing}</svg>
 
-/** Each table of the manual is for one slice. */
-const SLICES = [['eyes', 'ses yeux'], ['top', 'sa tête'], ['mouth', 'sa bouche'], ['skin', 'sa peau']] as const
+const FEATURES: Record<keyof MonsterFace, string> = { eyes: 'ses yeux', top: 'sa tête', mouth: 'sa bouche', skin: 'sa peau', extra: 'son accessoire' }
+
+type PanelProps = { view: Modules['pizza']['view']; act: (action: Modules['pizza']['action']) => void }
+
+function Order({ view, act }: PanelProps) {
+  const [slices, setSlices] = useState<(Topping | null)[]>([null, null, null, null])
+  const next = (i: number) => setSlices(slices.map((t, j) => (i === j ? ALL[(t ? ALL.indexOf(t) + 1 : 0) % ALL.length]! : t)))
+  const ready = slices.filter((t) => t !== null)
+  return (
+    <>
+      <div class="portrait" role="img" aria-label={`Un client avec ${describe(view.face)}`}><Monster {...view} /></div>
+      <div class="pizza">
+        {slices.map((t, i) => (
+          <button key={i} type="button" aria-label={`Part ${i + 1} : ${t ? TOPPINGS[t].name : 'vide'}`} onClick={() => next(i)}>
+            <b>{i + 1}</b>{t && <Icon name={t} />}
+          </button>
+        ))}
+      </div>
+      <button type="button" class="plain dark" disabled={ready.length < slices.length} onClick={() => act({ round: view.done, slices: ready })}>Servir</button>
+    </>
+  )
+}
 
 export const pizza: ModuleUI<'pizza'> = {
   hint: 'Décris le client. Touche les parts pour les garnir.',
 
   Mini: () => <svg class="mini-pizza" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" /><path d="M50 8v84M8 50h84" /></svg>,
 
-  Panel: ({ view, act }) => {
-    const [slices, setSlices] = useState<(Topping | null)[]>([null, null, null, null])
-    const next = (i: number) => setSlices(slices.map((t, j) => (i === j ? ALL[(t ? ALL.indexOf(t) + 1 : 0) % ALL.length]! : t)))
-    const ready = slices.filter((t) => t !== null)
-    return (
-      <div class="pizza-panel">
-        <div class="portrait" role="img" aria-label={`Un client avec ${describe(view.face)}`}><Monster {...view} /></div>
-        <div class="pizza">
-          {slices.map((t, i) => (
-            <button key={i} type="button" aria-label={`Part ${i + 1} : ${t ? TOPPINGS[t].name : 'vide'}`} onClick={() => next(i)}>
-              <b>{i + 1}</b>{t && <Icon name={t} />}
-            </button>
-          ))}
-        </div>
-        <button type="button" class="plain dark" disabled={ready.length < slices.length} onClick={() => act({ slices: ready })}>Servir</button>
-      </div>
-    )
-  },
+  Panel: ({ view, act }) => (
+    <div class="pizza-panel">
+      {view.rounds > 1 && <Rounds done={view.done} total={view.rounds} />}
+      <Order key={view.done} view={view} act={act} />
+    </div>
+  ),
 
   Page: ({ page }) => (
     <>
-      <h2>Les goûts des clients</h2>
-      <p>Demande à quoi ressemble le client. Chaque détail donne la garniture d’une part.</p>
-      {SLICES.map(([feature, words], i) => {
-        const table = page[feature]
-        return table && (
-          <div key={feature} class="taste">
-            <h3>Part {i + 1} : {words}</h3>
-            <ul class="codes">
-              {Object.entries(table).map(([value, t]) => <li key={value}>{(traits[feature] as Record<string, string>)[value]}<Icon name={t} /><b>{TOPPINGS[t].name}</b></li>)}
-            </ul>
-          </div>
-        )
-      })}
+      <Title>Les goûts des clients</Title>
+      <Advice>Demande à quoi ressemble le client. Chaque détail donne la garniture d’une part.</Advice>
+      {page.tables.map(({ slice, feature, toppings }) => (
+        <div key={slice} class="taste">
+          <h3>Part {slice} : {FEATURES[feature]}</h3>
+          <ul class="codes">
+            {Object.entries(toppings).map(([value, t]) => <li key={value}>{(traits[feature] as Record<string, string>)[value]}<Icon name={t} /><b>{TOPPINGS[t].name}</b></li>)}
+          </ul>
+        </div>
+      ))}
     </>
   ),
+
+  note: (n) => (n.effect === 'swap' ? `sur la pizza, remplace ${TOPPINGS[n.from as Topping].name} par ${TOPPINGS[n.to as Topping].name}.` : ''),
 
   explain: ({ slices }) => `Il fallait servir : ${slices.map((t, i) => `part ${i + 1} ${TOPPINGS[t].name}`).join(', ')}.`,
 }

@@ -17,7 +17,7 @@ function read<T>(key: string, fallback: T): T {
 
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
 
-/** Best result on each level of the story: one star for each life left. */
+/** Best result on each level of the story: three stars, less one for each mistake. */
 export const stars = () => read<Record<string, number>>(STARS_KEY, {})
 
 /** How the daily bomb of that date went, if it has been played here. */
@@ -26,18 +26,18 @@ export function daily(date?: string) {
   return last && last.date === date ? last : null
 }
 
-export const summary = ({ level, won, leftMs, lives }: Result): Daily => ({
-  date: level.date ?? '', won, seconds: Math.round(level.seconds - leftMs / 1000), strikes: 3 - lives,
+export const summary = ({ level, won, leftMs, strikes }: Result): Daily => ({
+  date: level.date ?? '', won, seconds: Math.round(level.seconds - leftMs / 1000), strikes,
 })
 
 export function record(result: Result) {
-  const { level, won, lives } = result
+  const { level, won, strikes } = result
   if (level.date) {
     // The first try is the one that counts.
     if (!daily(level.date)) write(DAILY_KEY, summary(result))
   } else if (won && level.id !== 'custom') {
     const all = stars()
-    write(STARS_KEY, { ...all, [level.id]: Math.max(all[level.id] ?? 0, lives) })
+    write(STARS_KEY, { ...all, [level.id]: Math.max(all[level.id] ?? 0, 3 - strikes) })
   }
 }
 

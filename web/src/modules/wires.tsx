@@ -1,8 +1,7 @@
-import { useState } from 'preact/hooks'
 import type { WireColor, WireRule } from '../net/protocol'
-import { colorName, edgeText, ordinal } from '../text'
+import { capitalized, colorName, edgeText, ordinal, plural } from '../text'
 import type { ModuleUI } from './registry'
-import { ReadDown, Rules } from './Rules'
+import { Choice, ReadDown, Rules, Title } from './page'
 
 const HEX: Record<WireColor, string> = { red: '#d92b26', white: '#fff', blue: '#2b62f0', yellow: '#f2b400', black: '#1b1b22' }
 // Black wires get a light outline, all others a dark one.
@@ -20,22 +19,25 @@ function Cable({ d, color, width }: { d: string; color: WireColor; width: number
 const WHOLE = 'M40 40C110 8 200 72 282 40'
 const CUT = 'M40 40C74 26 100 24 125 47M282 40C240 56 214 50 194 25'
 
-function condition(rule: WireRule): string {
-  const color = rule.color ? colorName[rule.color] : ''
-  const wires = {
-    none: `Aucun fil ${color}`,
-    many: `Plusieurs fils ${color}s`,
-    first: `Le premier est ${color}`,
-    last: `Le dernier est ${color}`,
-    else: 'Sinon',
-  }[rule.test]
-  if (rule.test === 'else') return wires
-  return `${wires}${rule.edge ? ` et ${edgeText[rule.edge]}` : ''} ?`
+const testText = {
+  none: (color: string) => `aucun fil ${color}`,
+  many: (color: string) => `plusieurs fils ${color}s`,
+  first: (color: string) => `le premier est ${color}`,
+  last: (color: string) => `le dernier est ${color}`,
+}
+
+function condition({ test, color, also, alsoColor, edge }: WireRule): string {
+  if (test === 'else') return 'Sinon'
+  const parts = [testText[test](colorName[color!])]
+  if (also) parts.push(testText[also](colorName[alsoColor!]))
+  if (edge) parts.push(edgeText[edge])
+  return `${capitalized(parts.join(' et '))} ?`
 }
 
 const cutText = ({ cut, cutColor }: WireRule) =>
   cut > 0 ? `Coupe le ${ordinal(cut)}` : cutColor ? `Coupe le dernier ${colorName[cutColor]}` : 'Coupe le dernier'
 
+/** Shows one condition. Lists with double ones do without. */
 function RuleIcon({ rule }: { rule: WireRule }) {
   const lit = { none: [], many: [0, 2], first: [0], last: [2], else: [] }[rule.test] as number[]
   return (
@@ -82,22 +84,19 @@ export const wires: ModuleUI<'wires'> = {
     </div>
   ),
 
-  Page: ({ page }) => {
-    const counts = Object.keys(page).map(Number) // half a page has only two of them
-    const [count, setCount] = useState(counts[0]!)
-    return (
-      <>
-        <h2>Combien de fils ?</h2>
-        <div class="picker" role="group" aria-label="Nombre de fils">
-          {counts.map((n) => (
-            <button key={n} type="button" aria-pressed={n === count} onClick={() => setCount(n)}>{n}</button>
-          ))}
-        </div>
-        <ReadDown />
-        <Rules lines={page[count]!.map((rule) => ({ icon: <RuleIcon rule={rule} />, when: condition(rule), then: cutText(rule) }))} />
-      </>
-    )
-  },
+  Page: ({ page }) => (
+    <>
+      <Title>Combien de fils ?</Title>
+      <Choice items={Object.entries(page)} name={([count]) => plural(Number(count), 'fil')} label="Nombre de fils" class="picker">
+        {([, rules]) => (
+          <>
+            <ReadDown />
+            <Rules lines={rules.map((rule) => ({ icon: rules.some((r) => r.also) ? null : <RuleIcon rule={rule} />, when: condition(rule), then: cutText(rule) }))} />
+          </>
+        )}
+      </Choice>
+    </>
+  ),
 
   explain: ({ wire, color }) => `Il fallait couper le ${ordinal(wire + 1)} fil, le ${colorName[color]}.`,
 }

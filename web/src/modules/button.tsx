@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'preact/hooks'
 import type { ButtonColor, ButtonRule } from '../net/protocol'
-import { colorName, edgeText } from '../text'
+import { capitalized, colorName, edgeText } from '../text'
+import { Rounds } from '../ui/bits'
 import type { ModuleUI } from './registry'
-import { ReadDown, Rules } from './Rules'
+import { Advice, ReadDown, Rules, Title } from './page'
 
 function condition({ label, color, edge }: ButtonRule): string {
   if (!label && !color) return 'Dans tous les autres cas'
-  const what = label ? `Le mot est ${label}` : `Le bouton est ${colorName[color!]}`
-  return edge ? `${what} et ${edgeText[edge]}` : what
+  return capitalized([label && `le mot est ${label}`, color && `le bouton est ${colorName[color]}`, edge && edgeText[edge]].filter(Boolean).join(' et '))
 }
 
 const RuleButton = ({ label, color }: ButtonRule) => (
@@ -15,8 +15,6 @@ const RuleButton = ({ label, color }: ButtonRule) => (
 )
 
 const Todo = ({ hold }: { hold: boolean }) => <b class={`todo ${hold ? 'hold' : ''}`}>{hold ? 'Garder appuyé' : 'Taper vite'}</b>
-
-const capitalized = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 
 export const button: ModuleUI<'button'> = {
   hint: 'Dis le mot et la couleur du bouton. N’y touche pas avant la réponse !',
@@ -41,6 +39,7 @@ export const button: ModuleUI<'button'> = {
     const isKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter'
     return (
       <div class="button-panel">
+        {view.rounds > 1 && <Rounds done={view.done} total={view.rounds} />}
         <button
           type="button"
           class={`dome ${view.color} ${view.pressed ? 'pressed' : ''}`}
@@ -64,17 +63,23 @@ export const button: ModuleUI<'button'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Taper ou garder appuyé ?</h2>
-      <h3>1. Demande le mot et la couleur du bouton</h3>
+      <Title>Taper ou garder appuyé ?</Title>
+      <Advice><b>1. Demande le mot et la couleur du bouton</b></Advice>
       <ReadDown />
       <Rules lines={page.rules.map((r) => ({ icon: <RuleButton {...r} />, when: condition(r), then: <Todo hold={r.hold} /> }))} />
-      <h3>2. Si on garde appuyé, demande la couleur de la bande</h3>
-      <p>On lâche quand le chrono affiche ce chiffre, à n’importe quelle place. Pour un 4 : à 4:17 comme à 2:43.</p>
-      <ul class="release">
-        {(Object.entries(page.release) as [ButtonColor, number][]).map(([color, digit]) => (
-          <li key={color}><i class={color} />{capitalized(colorName[color])}<b>{digit}</b></li>
-        ))}
-      </ul>
+      <Advice rule="Appuyé : lâcher quand ce chiffre est quelque part sur le chrono, selon la bande.">
+        <b>2. Si on garde appuyé, demande la couleur de la bande.</b> On lâche quand le chrono affiche ce chiffre, à n’importe quelle place. Pour un 4 : à 4:17 comme à 2:43.
+      </Advice>
+      {page.release.map((digits, i) => (
+        <div key={i}>
+          {page.edge && <h3>{i ? 'Sinon' : capitalized(edgeText[page.edge])}</h3>}
+          <ul class="release">
+            {(Object.entries(digits) as [ButtonColor, number][]).map(([color, digit]) => (
+              <li key={color}><i class={color} />{capitalized(colorName[color])}<b>{digit}</b></li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </>
   ),
 

@@ -66,6 +66,10 @@ function react(before: RoomState, next: RoomState) {
   if (!before.status || !next.status) return
   if (next.status.solved > before.status.solved) sound.solve()
   if (next.glitch && next.glitch.id !== before.glitch?.id) sound.glitch()
+  if (next.bomb?.needies.some((n, i) => n.awake && !before.bomb?.needies[i]?.awake)) {
+    sound.needy()
+    navigator.vibrate?.([120, 80, 120])
+  }
   if (next.status.strikes > before.status.strikes) {
     sound.strike()
     navigator.vibrate?.(250)

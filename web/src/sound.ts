@@ -77,6 +77,8 @@ export const sound = {
   solve: () => melody([660, 880, 1320], 0.08, 'triangle'),
   strike: () => play((ctx, t) => [0, 0.17].forEach((at) => tone(ctx, t, { from: 150, to: 95, at, length: 0.15, type: 'sawtooth', volume: 0.22 }))),
   glitch: () => play((ctx, t) => [0, 0.12, 0.24].forEach((at) => tone(ctx, t, { from: 1400, to: 180, at, length: 0.1, type: 'sawtooth', volume: 0.1 }))),
+  needy: () => play((ctx, t) => [0, 0.18, 0.36].forEach((at) => tone(ctx, t, { from: 520, to: 1040, at, length: 0.15, type: 'triangle', volume: 0.22 }))),
+  steam: () => play((ctx, t) => noise(ctx, t, 0.25, 6000, 0.25)),
   win: () => melody([523, 523, 523, 659, 784, 659, 784, 1047], 0.13),
   boom: () =>
     play((ctx, t) => {

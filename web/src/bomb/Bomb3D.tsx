@@ -15,10 +15,11 @@ const HANDLE = 80
 // Room around the bomb, so that no corner leaves the scene while it turns.
 const MARGIN = { tall: 1.14, wide: 1.36 }
 
-type Props = { slots: Slot[]; edgework: Edgework; status: Status }
+/** Modules have a name, unless it would give away the page of a blind manual. */
+type Props = { slots: Slot[]; edgework: Edgework; status: Status; named: boolean }
 
 /** The bomb as a box in CSS 3D, to be turned around to find its modules. */
-export function Bomb3D({ slots, edgework, status }: Props) {
+export function Bomb3D({ slots, edgework, status, named }: Props) {
   const { scene, turn, handlers } = useSpin()
   const [fit, setFit] = useState({ size: TALL, scale: 1 })
 
@@ -41,7 +42,7 @@ export function Bomb3D({ slots, edgework, status }: Props) {
     const columns = wide || to - from > 2 ? 2 : 1
     return (
       <div class="plates" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {slots.slice(from, to).map((slot, i) => <Plate key={from + i} slot={slot} index={from + i} />)}
+        {slots.slice(from, to).map((slot, i) => <Plate key={from + i} slot={slot} index={from + i} named={named} />)}
       </div>
     )
   }
@@ -114,18 +115,18 @@ const Handle = ({ h }: { h: number }) => (
   </div>
 )
 
-function Plate({ slot, index }: { slot: Slot; index: number }) {
+function Plate({ slot, index, named }: { slot: Slot; index: number; named: boolean }) {
   const Mini = modules[slot.kind].Mini as (props: { view: unknown }) => JSX.Element
-  const name = kindName[slot.kind]
+  const name = named ? kindName[slot.kind] : `numéro ${index + 1}`
   return (
     <button
       type="button"
       class={`plate ${slot.solved ? 'solved' : ''}`}
       disabled={slot.solved}
       onClick={() => openModule(index)}
-      aria-label={slot.solved ? `${name}, désamorcé` : `Ouvrir le module ${name}`}
+      aria-label={slot.solved ? `Module ${name}, désamorcé` : `Ouvrir le module ${name}`}
     >
-      <span class="plate-name">{name}<i class="led" /></span>
+      <span class="plate-name">{named ? name : '???'}<i class="led" /></span>
       <Mini view={slot.view} />
     </button>
   )

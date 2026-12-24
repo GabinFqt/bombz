@@ -33,5 +33,5 @@ func (c *Clock) setRate(now time.Time, rate float64) {
 // Shows reports whether digit is on the display (m:ss, seconds rounded up).
 func (c Clock) Shows(digit int, now time.Time) bool {
 	s := int((c.Left(now) + time.Second - 1) / time.Second)
-	return s/60 == digit || s%60/10 == digit || s%10 == digit
+	return s >= 600 && s/600 == digit || s/60%10 == digit || s%60/10 == digit || s%10 == digit
 }

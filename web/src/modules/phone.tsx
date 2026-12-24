@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks'
 import { sound } from '../sound'
 import { CodePad } from '../ui/CodePad'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 const RING_MS = 2600
@@ -25,14 +26,14 @@ export const phone: ModuleUI<'phone'> = {
 
   Mini: () => <Handset />,
 
-  Panel: ({ view: { caller, call, answered }, act }) => {
+  Panel: ({ view: { caller, call, answered, digits }, act }) => {
     useRinging(!answered, call)
     return (
       <div class="phone-panel">
         <div key={call} class={answered ? '' : 'ringing'}><Handset /></div>
         <p class="drink-name" aria-live="polite">{caller}</p>
         {answered ? (
-          <CodePad length={4} label="Composer" onSubmit={(number) => act({ number })} />
+          <CodePad length={digits} label="Composer" onSubmit={(number) => act({ number })} />
         ) : (
           <div class="calls">
             <button type="button" class="reject" onClick={() => act({ call, pick: 'reject' })}>Raccrocher</button>
@@ -45,11 +46,13 @@ export const phone: ModuleUI<'phone'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Le carnet d’adresses</h2>
-      <p>Demande qui appelle. Avec un numéro : on répond, puis on compose ce numéro. Sans numéro : on raccroche, et ça rappelle.</p>
+      <Title>Le carnet d’adresses</Title>
+      <Advice rule="Répondre, puis composer le numéro.">Demande qui appelle. Avec un numéro : on répond, puis on compose ce numéro. Sans numéro : on raccroche, et ça rappelle.</Advice>
       <ul class="lines">{page.callers.map((c) => <li key={c.name}>{c.name}{c.number ? <b>{c.number}</b> : <i>raccrocher</i>}</li>)}</ul>
     </>
   ),
+
+  note: () => 'compose le numéro de téléphone à l’envers.',
 
   explain: ({ caller, number, answered }) =>
     answered ? `Il fallait composer le ${number}.` : number ? `Il fallait répondre à l’appel : ${caller}.` : `Il fallait raccrocher : ${caller} n’a pas de numéro.`,

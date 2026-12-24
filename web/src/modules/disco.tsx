@@ -4,6 +4,7 @@ import { sound } from '../sound'
 import { colorName, plural } from '../text'
 import { Rounds } from '../ui/bits'
 import { useLoop } from '../ui/useLoop'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 const COLORS: ButtonColor[] = ['red', 'blue', 'yellow', 'white']
@@ -50,11 +51,11 @@ export const disco: ModuleUI<'disco'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Quelle couleur taper ?</h2>
-      <p>La bombe joue une suite de couleurs. Pour chacune, donne celle qu’il faut taper à la place. La colonne dépend du nombre d’erreurs, en haut de l’écran.</p>
+      <Title>Quelle couleur taper ?</Title>
+      <Advice>La bombe joue une suite de couleurs. Pour chacune, donne celle qu’il faut taper à la place. La colonne dépend {page.byRound ? 'de la manche' : 'du nombre d’erreurs, en haut de l’écran'}.</Advice>
       <table class="translate">
         <thead>
-          <tr><th scope="col">Flash</th>{page.tables.map((_, i) => <th key={i} scope="col">{plural(i, 'erreur')}</th>)}</tr>
+          <tr><th scope="col">Flash</th>{page.tables.map((_, i) => <th key={i} scope="col">{page.byRound ? `${i ? `${i + 1}e` : '1re'} manche` : plural(i, 'erreur')}</th>)}</tr>
         </thead>
         <tbody>
           {COLORS.map((flash) => (
@@ -67,6 +68,8 @@ export const disco: ModuleUI<'disco'> = {
       </table>
     </>
   ),
+
+  note: () => 'tape les couleurs du dernier flash au premier.',
 
   explain: ({ flash, press }) => `Le flash était ${colorName[flash]} : il fallait taper ${colorName[press]}.`,
 }

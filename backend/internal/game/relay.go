@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-const relayRounds, relayLevers, relayRows = 2, 4, 6
+const relayRounds = 2
 
 // codeNames are hard to tell apart over a noisy table.
 var codeNames = []string{"CANARD", "CAFARD", "CAVIAR", "CANICHE", "CORNICHE", "CORNICHON", "CASTOR", "CARTON", "CHATON", "CHAPON"}
@@ -27,19 +27,19 @@ type RelayPattern struct {
 type RelayPage struct {
 	Codes    []RelayCode    `json:"codes,omitempty"`
 	Patterns []RelayPattern `json:"patterns,omitempty"`
-	// Invert: every lever goes the other way if this holds.
-	Invert EdgeTest `json:"invert,omitempty"`
+	noted
 }
 
-func newRelayPage(rng *rand.Rand) RelayPage {
-	p := RelayPage{Invert: pick(rng, edgeTests)}
-	names := sample(rng, codeNames, relayRows)
-	for i, g := range sample(rng, glyphs, relayRows) {
-		p.Codes = append(p.Codes, RelayCode{g, names[i]})
+func newRelayPage(rng *rand.Rand, g Grade) RelayPage {
+	p := RelayPage{noted: annotate(rng, []Note{{Effect: Invert}, {Effect: Backwards}}[:g.of(1, 1, 2)]...)}
+	names := sample(rng, codeNames, g.of(6, 8, 10))
+	for i, d := range doodles(rng, g, len(names)) {
+		p.Codes = append(p.Codes, RelayCode{d, names[i]})
 	}
-	patterns := rng.Perm(1 << relayLevers)
-	for i, name := range sample(rng, names, relayRows) {
-		up := make([]bool, relayLevers)
+	levers := g.of(4, 5, 6)
+	patterns := rng.Perm(1 << levers)
+	for i, name := range sample(rng, names, len(names)) {
+		up := make([]bool, levers)
 		for bit := range up {
 			up[bit] = patterns[i]>>bit&1 == 1
 		}
@@ -60,7 +60,10 @@ func newRelay(page RelayPage, edge Edgework, rng *rand.Rand) *relayModule {
 		i := slices.IndexFunc(page.Patterns, func(p RelayPattern) bool { return p.Name == c.Name })
 		up := slices.Clone(page.Patterns[i].Up)
 		for j := range up {
-			up[j] = up[j] != page.Invert.matches(edge)
+			up[j] = up[j] != page.holds(Invert, edge)
+		}
+		if page.holds(Backwards, edge) {
+			slices.Reverse(up)
 		}
 		m.glyphs, m.answers = append(m.glyphs, c.Glyph), append(m.answers, up)
 	}
@@ -72,7 +75,7 @@ func (m *relayModule) round() int { return min(m.done, relayRounds-1) }
 func (m *relayModule) Kind() Kind { return KindRelay }
 
 func (m *relayModule) View() any {
-	return map[string]any{"glyph": m.glyphs[m.round()], "levers": relayLevers, "done": m.done, "rounds": relayRounds}
+	return map[string]any{"glyph": m.glyphs[m.round()], "levers": len(m.answers[0]), "done": m.done, "rounds": relayRounds}
 }
 
 func (m *relayModule) Answer() any { return map[string]any{"up": m.answers[m.round()]} }
@@ -82,7 +85,7 @@ func (m *relayModule) Act(action json.RawMessage, _ Context) Result {
 		Round *int
 		Up    []bool
 	}
-	if json.Unmarshal(action, &a) != nil || a.Round == nil || *a.Round != m.done || len(a.Up) != relayLevers {
+	if json.Unmarshal(action, &a) != nil || a.Round == nil || *a.Round != m.done || len(a.Up) != len(m.answers[0]) {
 		return Ignored
 	}
 	if !slices.Equal(a.Up, m.answers[m.done]) {

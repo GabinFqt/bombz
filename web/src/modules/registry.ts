@@ -1,5 +1,5 @@
 import type { JSX } from 'preact'
-import type { Kind, Modules } from '../net/protocol'
+import type { Kind, Modules, Note } from '../net/protocol'
 import { button } from './button'
 import { cocktail } from './cocktail'
 import { disco } from './disco'
@@ -21,7 +21,7 @@ import { wires } from './wires'
 
 /** Everything the client needs to know about one kind of module. */
 export type ModuleUI<K extends Kind> = {
-  /** Shown under the title when the module opens. */
+  /** Shown under the module, as long as the manual is a guided one. */
   hint: string
   /** The small picture on the bomb. */
   Mini: (props: { view: Modules[K]['view'] }) => JSX.Element
@@ -29,6 +29,8 @@ export type ModuleUI<K extends Kind> = {
   Panel: (props: { view: Modules[K]['view']; act: (action: Modules[K]['action']) => void }) => JSX.Element
   /** The manual page, for experts. */
   Page: (props: { page: Modules[K]['page'] }) => JSX.Element
+  /** What an exception changes, for the modules that have some. It has to make sense away from the page too. */
+  note?: (note: Note) => string
   /** What should have been done, told after an explosion. */
   explain: (answer: Modules[K]['answer']) => string
 }

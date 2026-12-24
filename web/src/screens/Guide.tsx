@@ -22,8 +22,8 @@ export const Guide = () => (
         <div><h2>Les experts ont le manuel</h2><p>Ils ne voient pas la bombe. Ils posent des questions, trouvent la règle et disent quoi faire.</p></div>
       </li>
       <li class="is-red">
-        <Strikes count={3} />
-        <div><h2>Trois erreurs et tout saute</h2><p>Pareil si le chrono arrive à zéro. Les règles changent à chaque partie : rien à apprendre par cœur.</p></div>
+        <Strikes count={3} max={3} />
+        <div><h2>Trois erreurs et tout saute</h2><p>Parfois moins ! Pareil si le chrono arrive à zéro. Les règles changent à chaque partie : rien à apprendre par cœur.</p></div>
       </li>
     </ol>
     <p class="secret">Une seule interdiction : regarder l’écran des autres.</p>

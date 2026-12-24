@@ -43,10 +43,12 @@ export function Timer({ status, ticking = false }: { status: Status; ticking?: b
   const show = (digit: number) => (broken ? null : digit)
   const minutes = Math.floor(seconds / 60)
   const rest = seconds % 60
+  const left = minutes >= 10 ? -32 : 0 // room for one more digit
   return (
     <div class={`timer ${seconds <= 30 && !broken ? 'urgent' : ''}`}>
-      <svg viewBox="0 0 106 48" role="img" aria-label={broken ? 'Chrono en panne' : `Temps restant ${minutes} min ${rest} s`}>
-        <Digit x={0} value={show(minutes)} />
+      <svg viewBox={`${left} 0 ${106 - left} 48`} role="img" aria-label={broken ? 'Chrono en panne' : `Temps restant ${minutes} min ${rest} s`}>
+        {left < 0 && <Digit x={left} value={show(Math.floor(minutes / 10))} />}
+        <Digit x={0} value={show(minutes % 10)} />
         <rect x="34" y="13" width="6" height="6" class="lit" />
         <rect x="34" y="30" width="6" height="6" class="lit" />
         <Digit x={46} value={show(Math.floor(rest / 10))} />

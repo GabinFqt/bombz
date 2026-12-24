@@ -43,6 +43,7 @@ type statusView struct {
 	LeftMs  int64   `json:"leftMs"`
 	Rate    float64 `json:"rate"`
 	Strikes int     `json:"strikes"`
+	Max     int     `json:"max"` // how many strikes blow the bomb up
 	Solved  int     `json:"solved"`
 	Total   int     `json:"total"`
 }
@@ -50,6 +51,14 @@ type statusView struct {
 type bombView struct {
 	Edgework game.Edgework `json:"edgework"`
 	Slots    []slotView    `json:"slots"`
+	Needies  []needyView   `json:"needies"`
+}
+
+type needyView struct {
+	Kind   game.Kind `json:"kind"`
+	Awake  bool      `json:"awake"`
+	LeftMs int64     `json:"leftMs,omitempty"` // before it loses patience
+	Cry    string    `json:"cry,omitempty"`
 }
 
 type slotView struct {
@@ -61,23 +70,21 @@ type slotView struct {
 type pageView struct {
 	pageRef
 	Page any `json:"page"`
+	// Notes are exceptions to the rules of the page. A blind manual has them on
+	// a page of their own.
+	Notes []game.Note `json:"notes,omitempty"`
 }
 
 // Result sums a finished game up, for everybody.
 type Result struct {
-	Level  game.Level `json:"level"` // the one just played
-	Won    bool       `json:"won"`
-	LeftMs int64      `json:"leftMs"`
-	Lives  int        `json:"lives"`
-	Solved int        `json:"solved"`
-	Total  int        `json:"total"`
-	Fatal  *fatalView `json:"fatal,omitempty"`
-	Awards []award    `json:"awards"`
-}
-
-type fatalView struct {
-	Kind   game.Kind `json:"kind"`
-	Answer any       `json:"answer"`
+	Level   game.Level  `json:"level"` // the one just played
+	Won     bool        `json:"won"`
+	LeftMs  int64       `json:"leftMs"`
+	Strikes int         `json:"strikes"`
+	Solved  int         `json:"solved"`
+	Total   int         `json:"total"`
+	Fatal   *game.Fatal `json:"fatal,omitempty"`
+	Awards  []award     `json:"awards"`
 }
 
 type award struct {
@@ -101,7 +108,7 @@ func (r *Room) broadcast() {
 	if r.phase == Playing {
 		base.Status = &statusView{
 			LeftMs: r.bomb.Clock.Left(r.now()).Milliseconds(), Rate: r.bomb.Clock.Rate(),
-			Strikes: r.bomb.Strikes, Solved: r.bomb.SolvedCount(), Total: len(r.bomb.Slots),
+			Strikes: r.bomb.Strikes, Max: r.level.Strikes, Solved: r.bomb.SolvedCount(), Total: len(r.bomb.Slots),
 		}
 	}
 	for _, p := range r.players {
@@ -112,10 +119,10 @@ func (r *Room) broadcast() {
 		v.You = p.ID
 		if r.phase == Playing {
 			if p == r.defuser {
-				v.Bomb = r.bombView()
+				v.Bomb = r.bombView(r.now())
 			}
 			for _, ref := range p.pages {
-				v.Manual = append(v.Manual, pageView{ref, r.page(ref)})
+				v.Manual = append(v.Manual, r.page(ref))
 			}
 		}
 		message, err := json.Marshal(v)
@@ -134,26 +141,28 @@ func (p *Player) id() string {
 	return p.ID
 }
 
-func (r *Room) bombView() *bombView {
-	b := &bombView{Edgework: r.bomb.Edgework}
+func (r *Room) bombView(now time.Time) *bombView {
+	b := &bombView{Edgework: r.bomb.Edgework, Needies: []needyView{}}
 	for _, s := range r.bomb.Slots {
 		b.Slots = append(b.Slots, slotView{s.Module.Kind(), s.Solved, s.Module.View()})
+	}
+	for _, n := range r.bomb.Needies {
+		v := needyView{Kind: n.Kind, Awake: n.Awake, Cry: n.Cry}
+		if n.Awake {
+			v.LeftMs = n.Until.Sub(now).Milliseconds()
+		}
+		b.Needies = append(b.Needies, v)
 	}
 	return b
 }
 
 func (r *Room) newResult() *Result {
 	b := r.bomb
-	res := &Result{
+	return &Result{
 		Level: r.level,
 		Won:   b.State == game.Defused, LeftMs: b.Clock.Left(r.now()).Milliseconds(),
-		Lives: game.MaxStrikes - b.Strikes, Solved: b.SolvedCount(), Total: len(b.Slots), Awards: r.awards(),
+		Strikes: b.Strikes, Solved: b.SolvedCount(), Total: len(b.Slots), Fatal: b.Fatal, Awards: r.awards(),
 	}
-	if b.Fatal >= 0 {
-		m := b.Slots[b.Fatal].Module
-		res.Fatal = &fatalView{m.Kind(), m.Answer()}
-	}
-	return res
 }
 
 // awards only states what happened in the game: experts are judged on the

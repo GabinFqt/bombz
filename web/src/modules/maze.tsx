@@ -4,6 +4,7 @@ import type { Direction, MazeMark, MazePlan } from '../net/protocol'
 import { directionText } from '../text'
 import { Eyes, IconButton } from '../ui/bits'
 import { GlyphIcon, glyphName } from '../ui/GlyphIcon'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 const CELL = 50
@@ -98,8 +99,8 @@ export const maze: ModuleUI<'maze'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Les plans du labyrinthe</h2>
-      <p>Demande quels dessins sont sur la grille : ils disent quel plan est le bon. Puis demande la case du départ et celle du drapeau, et guide. Toucher un mur coûte une erreur.</p>
+      <Title>Les plans du labyrinthe</Title>
+      <Advice rule="Les dessins disent quel plan est le bon.">Demande quels dessins sont sur la grille : ils disent quel plan est le bon. Puis demande la case du départ et celle du drapeau, et guide. Toucher un mur coûte une erreur.</Advice>
       {page.plans.map((plan, i) => (
         <div key={i} class="plan"><Board size={page.size} marks={plan.marks}><Walls size={page.size} walls={wallsOf(plan, page.size)} /></Board></div>
       ))}

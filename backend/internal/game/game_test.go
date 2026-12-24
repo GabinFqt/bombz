@@ -40,6 +40,35 @@ func (e expert) edgeOK(test string) bool {
 	}[test]
 }
 
+// note finds an exception that holds, in the page about a kind of module.
+func (e expert) note(kind Kind, effect string, from ...string) (out struct {
+	Edge, Effect, From, To string
+	Kilos                  int
+}, ok bool) {
+	for _, n := range recode[[]struct {
+		Edge, Effect, From, To string
+		Kilos                  int
+	}](e.t, e.b.Manual.Notes(kind)) {
+		if n.Effect == effect && e.edgeOK(n.Edge) && (len(from) == 0 || n.From == from[0]) {
+			return n, true
+		}
+	}
+	return out, false
+}
+
+func (e expert) backwards(kind Kind) bool {
+	_, ok := e.note(kind, "backwards")
+	return ok
+}
+
+// swapped is what to use instead of something.
+func (e expert) swapped(kind Kind, from string) string {
+	if n, ok := e.note(kind, "swap", from); ok {
+		return n.To
+	}
+	return from
+}
+
 // solve defuses a slot by the book and returns the time at the end.
 func (e expert) solve(slot int, now time.Time) time.Time {
 	m := e.b.Slots[slot].Module
@@ -51,14 +80,16 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 	case KindWires:
 		v := recode[struct{ Colors []string }](e.t, m.View())
 		rules := recode[map[string][]struct {
-			Test, Color, Edge, CutColor string
-			Cut                         int
+			Test, Color, Also, AlsoColor, Edge, CutColor string
+			Cut                                          int
 		}](e.t, page)[fmt.Sprint(len(v.Colors))]
 		for _, r := range rules {
-			n := strings.Count(strings.Join(v.Colors, " ")+" ", r.Color+" ")
-			ok := map[string]bool{"none": n == 0, "many": n > 1, "first": v.Colors[0] == r.Color,
-				"last": v.Colors[len(v.Colors)-1] == r.Color, "else": true}[r.Test]
-			if !ok || !e.edgeOK(r.Edge) {
+			ok := func(test, color string) bool {
+				n := strings.Count(strings.Join(v.Colors, " ")+" ", color+" ")
+				return map[string]bool{"none": n == 0, "many": n > 1, "first": v.Colors[0] == color,
+					"last": v.Colors[len(v.Colors)-1] == color, "else": true, "": true}[test]
+			}
+			if !ok(r.Test, r.Color) || !ok(r.Also, r.AlsoColor) || !e.edgeOK(r.Edge) {
 				continue
 			}
 			wire := r.Cut - 1
@@ -72,29 +103,37 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 			return now
 		}
 	case KindButton:
-		v := recode[struct{ Label, Color string }](e.t, m.View())
 		p := recode[struct {
 			Rules []struct {
 				Label, Color, Edge string
 				Hold               bool
 			}
-			Release map[string]int
+			Edge    string
+			Release []map[string]int
 		}](e.t, page)
-		for _, r := range p.Rules {
-			if (r.Label != "" && r.Label != v.Label) || (r.Color != "" && r.Color != v.Color) || !e.edgeOK(r.Edge) {
-				continue
-			}
-			act(`{"press":true}`)
-			strip := recode[struct{ Strip string }](e.t, m.View()).Strip
-			now = now.Add(100 * time.Millisecond)
-			if r.Hold {
-				now = now.Add(time.Second)
-				for !e.b.Clock.Shows(p.Release[strip], now) {
-					now = now.Add(100 * time.Millisecond)
+		release := p.Release[0]
+		if !e.edgeOK(p.Edge) {
+			release = p.Release[1]
+		}
+		rounds := recode[struct{ Rounds int }](e.t, m.View()).Rounds
+		for range rounds {
+			v := recode[struct{ Label, Color string }](e.t, m.View())
+			for _, r := range p.Rules {
+				if (r.Label != "" && r.Label != v.Label) || (r.Color != "" && r.Color != v.Color) || !e.edgeOK(r.Edge) {
+					continue
 				}
+				act(`{"press":true}`)
+				strip := recode[struct{ Strip string }](e.t, m.View()).Strip
+				now = now.Add(100 * time.Millisecond)
+				if r.Hold {
+					now = now.Add(time.Second)
+					for !e.b.Clock.Shows(release[strip], now) {
+						now = now.Add(100 * time.Millisecond)
+					}
+				}
+				act(`{"press":false}`)
+				break
 			}
-			act(`{"press":false}`)
-			return now
 		}
 	case KindGlyphs:
 		keys := recode[struct{ Keys []string }](e.t, m.View()).Keys
@@ -221,17 +260,31 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 		}
 		act(`{"code":%q}`, codes[0])
 	case KindDisco:
-		for range 3 {
-			for _, c := range recode[struct{ Flashes []string }](e.t, m.View()).Flashes {
-				act(`{"color":%q}`, recode[DiscoPage](e.t, page).Tables[e.b.Strikes][c])
+		p := recode[struct {
+			Tables  []map[string]string
+			ByRound bool
+		}](e.t, page)
+		for round := range 3 {
+			flashes, table := recode[struct{ Flashes []string }](e.t, m.View()).Flashes, p.Tables[e.b.Strikes]
+			if p.ByRound {
+				table = p.Tables[round]
+			}
+			if e.backwards(KindDisco) {
+				slices.Reverse(flashes)
+			}
+			for _, c := range flashes {
+				act(`{"color":%q}`, table[c])
 			}
 		}
 	case KindSafe:
 		glyph := recode[struct{ Glyph Glyph }](e.t, m.View()).Glyph
 		p := recode[SafePage](e.t, page)
 		for _, row := range p.Rows {
+			if e.backwards(KindSafe) {
+				slices.Reverse(row.Numbers)
+			}
 			for i, n := range row.Numbers {
-				turn := []string{"right", "left", "right", "left"}[i:]
+				turn := []string{"right", "left", "right", "left", "right"}[i:]
 				if e.edgeOK("serialEven") == p.LeftIfEven {
 					turn = turn[1:]
 				}
@@ -241,9 +294,10 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 			}
 		}
 	case KindMoles:
-		hit := recode[MolesPage](e.t, page).Hit
-		for i, mole := range recode[struct{ Moles []struct{ Hat string } }](e.t, m.View()).Moles {
-			if slices.Contains(hit, mole.Hat) {
+		_, invert := e.note(KindMoles, "invert")
+		for i, mole := range recode[struct{ Moles []struct{ Outfit Outfit } }](e.t, m.View()).Moles {
+			listed := slices.ContainsFunc(recode[MolesPage](e.t, page).Hit, func(o Outfit) bool { return slices.Equal(o, mole.Outfit) })
+			if listed != invert {
 				act(`{"mole":%d}`, i)
 			}
 		}
@@ -252,9 +306,15 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 		for _, w := range recode[ScalePage](e.t, page).Weights {
 			kilos[w.Name] = w.Kilos
 		}
+		if n, ok := e.note(KindScale, "heavier"); ok {
+			kilos[n.From] += n.Kilos
+		}
 		v := recode[struct{ Left, Choices []string }](e.t, m.View())
 		for set := 1; set < 1<<len(v.Choices); set++ {
-			total, objects := -kilos[v.Left[0]]-kilos[v.Left[1]], []string{}
+			total, objects := 0, []string{}
+			for _, name := range v.Left {
+				total -= kilos[name]
+			}
 			for i, name := range v.Choices {
 				if set>>i&1 == 1 {
 					total, objects = total+kilos[name], append(objects, name)
@@ -269,19 +329,39 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 	case KindWeather:
 		city := recode[struct{ City string }](e.t, m.View()).City
 		for _, c := range recode[WeatherPage](e.t, page).Cities {
-			if c.Name == city {
-				act(`{"icons":[%q,%q,%q]}`, c.Times[0].Icon, c.Times[1].Icon, c.Times[2].Icon)
+			if c.Name != city {
+				continue
 			}
+			if e.backwards(KindWeather) {
+				slices.Reverse(c.Times)
+			}
+			var icons []string
+			for _, f := range c.Times {
+				icons = append(icons, f.Icon)
+			}
+			data, _ := json.Marshal(icons)
+			act(`{"icons":%s}`, data)
 		}
 	case KindPizza:
-		f, p := recode[struct{ Face Face }](e.t, m.View()).Face, recode[PizzaPage](e.t, page)
-		act(`{"slices":[%q,%q,%q,%q]}`, p.Eyes[fmt.Sprint(f.Eyes)], p.Top[f.Top], p.Mouth[f.Mouth], p.Skin[f.Skin])
+		for round := range recode[struct{ Rounds int }](e.t, m.View()).Rounds {
+			face := recode[struct{ Face map[string]any }](e.t, m.View()).Face
+			var order []string
+			for _, table := range recode[PizzaPage](e.t, page).Tables {
+				order = append(order, e.swapped(KindPizza, table.Toppings[fmt.Sprint(face[table.Feature])]))
+			}
+			data, _ := json.Marshal(order)
+			act(`{"round":%d,"slices":%s}`, round, data)
+		}
 	case KindPhone:
 		numbers := map[string]string{}
 		for _, c := range recode[PhonePage](e.t, page).Callers {
-			numbers[c.Name] = c.Number
+			digits := []byte(c.Number)
+			if e.backwards(KindPhone) {
+				slices.Reverse(digits)
+			}
+			numbers[c.Name] = string(digits)
 		}
-		for call := range 3 {
+		for call := range 4 {
 			caller := recode[struct{ Caller string }](e.t, m.View()).Caller
 			if numbers[caller] != "" {
 				act(`{"call":%d,"pick":"answer"}`, call)
@@ -292,50 +372,57 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 		}
 	case KindPipes:
 		v := recode[struct {
-			Valve   string
-			Inlet   int
+			Valves []struct {
+				Color string
+				Row   int
+			}
 			Outlets []Glyph
 			Tiles   []string
 		}](e.t, m.View())
+		size, turns, seen := len(v.Outlets), make([]int, len(v.Tiles)), make([]bool, len(v.Tiles))
+		goal := map[string]Glyph{}
 		for _, r := range recode[PipesPage](e.t, page).Routes {
-			if r.Color != v.Valve {
-				continue
+			if goal[r.Color] = r.Odd; e.edgeOK("serialEven") {
+				goal[r.Color] = r.Even
 			}
-			goal := r.Odd
-			if e.edgeOK("serialEven") {
-				goal = r.Even
-			}
-			turns := make([]int, 16)
-			// Walk with (dx, dy), turning at bends, until out by the right outlet.
-			var walk func(x, y, dx, dy int, seen [16]bool) bool
-			walk = func(x, y, dx, dy int, seen [16]bool) bool {
-				if x == 4 {
-					return v.Outlets[y] == goal
-				}
-				if x < 0 || y < 0 || y > 3 || seen[y*4+x] {
+		}
+		// Walk with (dx, dy), turning at bends, until out by the right outlet,
+		// then start again from the next valve.
+		var walk func(valve, x, y, dx, dy int) bool
+		walk = func(valve, x, y, dx, dy int) bool {
+			if x == size {
+				if v.Outlets[y] != goal[v.Valves[valve].Color] {
 					return false
 				}
-				seen[y*4+x] = true
-				if v.Tiles[y*4+x] == "straight" {
-					turns[y*4+x] = dx & 1
-					return walk(x+dx, y+dy, dx, dy, seen)
+				return valve+1 == len(v.Valves) || walk(valve+1, 0, v.Valves[valve+1].Row, 1, 0)
+			}
+			if x < 0 || y < 0 || y == size || seen[y*size+x] {
+				return false
+			}
+			cell := y*size + x
+			seen[cell] = true
+			if v.Tiles[cell] == "straight" {
+				if turns[cell] = dx & 1; walk(valve, x+dx, y+dy, dx, dy) {
+					return true
 				}
+			} else {
 				for _, s := range []int{1, -1} {
 					nx, ny := s*dy, s*dx
 					// The bend joins the side we come from and the side we leave by.
-					turns[y*4+x] = map[[2]int]int{{1, -1}: 0, {1, 1}: 1, {-1, 1}: 2, {-1, -1}: 3}[[2]int{nx - dx, ny - dy}]
-					if walk(x+nx, y+ny, nx, ny, seen) {
+					turns[cell] = map[[2]int]int{{1, -1}: 0, {1, 1}: 1, {-1, 1}: 2, {-1, -1}: 3}[[2]int{nx - dx, ny - dy}]
+					if walk(valve, x+nx, y+ny, nx, ny) {
 						return true
 					}
 				}
-				return false
 			}
-			if !walk(0, v.Inlet, 1, 0, [16]bool{}) {
-				e.t.Fatalf("no way to %s", goal)
-			}
-			data, _ := json.Marshal(turns)
-			act(`{"turns":%s}`, data)
+			seen[cell] = false
+			return false
 		}
+		if !walk(0, 0, v.Valves[0].Row, 1, 0) {
+			e.t.Fatalf("no way to %v", goal)
+		}
+		data, _ := json.Marshal(turns)
+		act(`{"turns":%s}`, data)
 	case KindMorse:
 		p, code := recode[MorsePage](e.t, page), ""
 		for _, signal := range recode[struct{ Signals [][]bool }](e.t, m.View()).Signals {
@@ -343,7 +430,7 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 				if !slices.Equal(c.Signal, signal) {
 					continue
 				}
-				if digit := fmt.Sprint(c.Digit); e.edgeOK(string(p.Backwards)) {
+				if digit := fmt.Sprint(c.Digit); e.backwards(KindMorse) {
 					code = digit + code
 				} else {
 					code += digit
@@ -352,7 +439,7 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 		}
 		act(`{"code":%q}`, code)
 	case KindTwister:
-		for round := range 3 {
+		for round := range recode[struct{ Rounds int }](e.t, m.View()).Rounds {
 			text := recode[struct{ Text string }](e.t, m.View()).Text
 			for _, p := range recode[TwisterPage](e.t, page).Phrases {
 				if p.Text == text {
@@ -370,10 +457,13 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 					if c.Glyph != glyph || pattern.Name != c.Name {
 						continue
 					}
-					for i := range pattern.Up {
-						if e.edgeOK(string(p.Invert)) {
+					if _, invert := e.note(KindRelay, "invert"); invert {
+						for i := range pattern.Up {
 							pattern.Up[i] = !pattern.Up[i]
 						}
+					}
+					if e.backwards(KindRelay) {
+						slices.Reverse(pattern.Up)
 					}
 					up, _ := json.Marshal(pattern.Up)
 					act(`{"round":%d,"up":%s}`, round, up)
@@ -385,11 +475,8 @@ func (e expert) solve(slot int, now time.Time) time.Time {
 		p := recode[CocktailPage](e.t, page)
 		for _, r := range p.Recipes {
 			for _, pour := range r.Pours {
-				if pour.Bottle == p.Missing && e.edgeOK(string(p.Edge)) {
-					pour.Bottle = p.Instead
-				}
 				if r.Name == name {
-					act(`{"bottle":%q,"level":%d}`, pour.Bottle, pour.Level)
+					act(`{"bottle":%q,"level":%d}`, e.swapped(KindCocktail, pour.Bottle), pour.Level)
 				}
 			}
 		}
@@ -402,6 +489,7 @@ func TestFollowingTheManualAlwaysDefuses(t *testing.T) {
 	for seed := range uint64(5000) {
 		b := NewBomb(seed, Levels[seed%uint64(len(Levels))], t0)
 		e, now := expert{t, b, b.Edgework}, t0
+		b.Needies = nil // they have their own test
 		for i, s := range b.Slots {
 			if now = e.solve(i, now); !s.Solved || b.Strikes > 0 {
 				t.Fatalf("seed %d: %s module: solved %v, strikes %d", seed, s.Module.Kind(), s.Solved, b.Strikes)
@@ -426,6 +514,14 @@ func TestLevelsDrawTheirModules(t *testing.T) {
 					fresh++
 				}
 			}
+			for _, k := range b.Decoys {
+				if slices.Contains(kinds, k) {
+					t.Fatalf("%s: the %s page is not useless", l.ID, k)
+				}
+			}
+			if (len(b.Decoys) > 0) != (l.Manual == Blind) || len(b.Needies) != l.Needies {
+				t.Fatalf("%s: %d useless pages, %d needy modules", l.ID, len(b.Decoys), len(b.Needies))
+			}
 			if len(kinds) != l.Modules || len(b.Glitches) != l.Glitches || fresh < min(len(l.Fresh), (l.Modules+1)/2) {
 				t.Fatalf("%s: %d kinds, %d of them new, %d glitches", l.ID, len(kinds), fresh, len(b.Glitches))
 			}
@@ -434,12 +530,12 @@ func TestLevelsDrawTheirModules(t *testing.T) {
 }
 
 func TestCustomLevelsAreMadeValid(t *testing.T) {
-	l, ok := Custom(Level{Modules: 99, Seconds: -5, Glitches: 50, Kinds: []Kind{"nope", KindWires, KindWires}})
-	if !ok || l.ID != CustomID || l.Modules != 6 || l.Seconds != 60 || l.Glitches != 4 || len(l.Kinds) != 1 {
+	l, ok := Custom(Level{Modules: 99, Seconds: -5, Glitches: 50, Needies: 9, Grade: 7, Manual: "nope", Kinds: []Kind{"nope", KindWires, KindWires}})
+	if !ok || l.ID != CustomID || l.Modules != 8 || l.Seconds != 60 || l.Glitches != 4 || l.Needies != 2 || l.Strikes != 1 || l.Grade != 3 || l.Manual != Guided || len(l.Kinds) != 1 {
 		t.Fatalf("got %+v", l)
 	}
-	if got := len(NewBomb(1, l, t0).Slots); got != 6 {
-		t.Errorf("%d modules, want 6 of the only kind", got)
+	if got := len(NewBomb(1, l, t0).Slots); got != 8 {
+		t.Errorf("%d modules, want 8 of the only kind", got)
 	}
 	if _, ok := Custom(Level{Kinds: []Kind{"nope"}}); ok {
 		t.Error("a level without modules was accepted")
@@ -467,24 +563,81 @@ func TestTheDailyBombIsTheSameForEverybody(t *testing.T) {
 }
 
 func TestTwoHalvesMakeAPage(t *testing.T) {
-	m := NewBomb(1, Levels[0], t0).Manual
 	size := func(v any) int {
 		data, _ := json.Marshal(v)
 		return len(data)
 	}
-	for _, k := range Kinds {
-		a, b, whole := m.Half(k, 1), m.Half(k, 2), size(m.Page(k))
-		if a == nil {
-			continue
-		}
-		if size(a) >= whole || size(b) >= whole || size(a)+size(b) < whole {
-			t.Errorf("%s: halves of %d and %d bytes for a page of %d", k, size(a), size(b), whole)
+	for g := Grade(1); g <= maxGrade; g++ {
+		m := newManual(rand.New(rand.NewPCG(1, 0)), g, 3)
+		for _, k := range Kinds {
+			a, b, whole := m.Half(k, 1), m.Half(k, 2), size(m.Page(k))
+			if a == nil {
+				continue
+			}
+			if size(a) >= whole || size(b) >= whole || size(a)+size(b) < whole {
+				t.Errorf("grade %d, %s: halves of %d and %d bytes for a page of %d", g, k, size(a), size(b), whole)
+			}
 		}
 	}
 }
 
+// Players would lose for no reason if an exception was not in the manual.
+func TestExceptionsAreOnlyInTheNotes(t *testing.T) {
+	m := newManual(rand.New(rand.NewPCG(1, 0)), maxGrade, 3)
+	for _, k := range Kinds {
+		page, _ := json.Marshal(m.Page(k))
+		for _, n := range m.Notes(k) {
+			if n.Edge == EdgeNone || n.Effect == "" {
+				t.Errorf("%s: incomplete note %+v", k, n)
+			}
+			if strings.Contains(string(page), string(n.Effect)) {
+				t.Errorf("%s: the page tells about its own notes", k)
+			}
+		}
+	}
+}
+
+func TestNeedyModulesComeBack(t *testing.T) {
+	b := NewBomb(1, Level{Modules: 1, Seconds: 600, Needies: 2, Strikes: 3, Grade: 1, Kinds: Kinds}, t0)
+	gift := func(n *Needy) string {
+		if n.Kind == KindBaby {
+			return recode[struct{ Wants map[string]string }](t, b.Manual.Page(KindBaby)).Wants[n.Cry]
+		}
+		return "vent"
+	}
+	now, calmed := t0, 0
+	for calmed < 6 { // the player is fast, at first
+		now = now.Add(b.Next(now))
+		b.Tick(now)
+		for i, n := range b.Needies {
+			if b.Tend(i, gift(n), now) == Progress {
+				calmed++
+			}
+		}
+	}
+	if b.Strikes != 0 || b.State != Armed || now.Sub(t0) < 90*time.Second {
+		t.Fatalf("%d strikes, %s after %v", b.Strikes, b.State, now.Sub(t0))
+	}
+	// Then nobody cares any more: each one is a mistake when it runs out of patience.
+	for b.State == Armed {
+		now = now.Add(b.Next(now))
+		b.Tick(now)
+	}
+	if b.Strikes != 3 || b.Fatal == nil || !slices.Contains(needyKinds, b.Fatal.Kind) {
+		t.Fatalf("%d strikes, fatal %+v", b.Strikes, b.Fatal)
+	}
+	b = NewBomb(1, Level{Modules: 1, Seconds: 600, Needies: 2, Strikes: 1, Grade: 1, Kinds: Kinds}, t0)
+	if got := b.Tend(0, gift(b.Needies[0]), t0); got != Ignored {
+		t.Errorf("%v: a sleeping module needs nothing", got)
+	}
+	b.Tick(t0.Add(46 * time.Second))
+	if got := b.Tend(0, "nope", t0.Add(46*time.Second)); got != Strike || b.State != Exploded {
+		t.Errorf("wrong gift: %v, bomb %s", got, b.State)
+	}
+}
+
 func TestThreeStrikesExplode(t *testing.T) {
-	b := NewBomb(1, Level{Modules: 6, Seconds: 300, Kinds: Kinds}, t0)
+	b := NewBomb(1, Level{Modules: 6, Seconds: 300, Strikes: 3, Grade: 1, Kinds: Kinds}, t0)
 	b.Slots = []*Slot{{Module: &wiresModule{colors: make([]WireColor, 5), cut: make([]bool, 5), answer: 4}}}
 	for i := range 3 {
 		if r := b.Act(0, json.RawMessage(fmt.Sprintf(`{"wire":%d}`, i)), t0); r != Strike {
@@ -494,8 +647,8 @@ func TestThreeStrikesExplode(t *testing.T) {
 			t.Fatalf("cutting wire %d again must be ignored, got %v", i, r)
 		}
 	}
-	if b.State != Exploded || b.Fatal != 0 {
-		t.Fatalf("state %s, fatal %d", b.State, b.Fatal)
+	if b.State != Exploded || b.Fatal == nil || b.Fatal.Kind != KindWires {
+		t.Fatalf("state %s, fatal %v", b.State, b.Fatal)
 	}
 }
 
@@ -510,8 +663,8 @@ func TestClockSpeedsUpAndRunsOut(t *testing.T) {
 	}
 	b := NewBomb(1, Levels[0], t0)
 	b.Tick(t0.Add(time.Duration(Levels[0].Seconds) * time.Second))
-	if b.State != Exploded || b.Fatal != -1 {
-		t.Errorf("state %s, fatal %d after the time limit", b.State, b.Fatal)
+	if b.State != Exploded || b.Fatal != nil {
+		t.Errorf("state %s, fatal %v after the time limit", b.State, b.Fatal)
 	}
 }
 
@@ -520,33 +673,34 @@ func TestButtonJudgesTheHold(t *testing.T) {
 	// 4:58 after two seconds, 4:57 after three
 	for _, c := range []struct {
 		name string
-		m    buttonModule
+		m    buttonRound
 		held time.Duration
 		want Result
 	}{
-		{"tap", buttonModule{}, 200 * time.Millisecond, Solved},
-		{"held instead of tapped", buttonModule{}, 2 * time.Second, Strike},
-		{"right digit", buttonModule{hold: true, digit: 8}, 2 * time.Second, Solved},
-		{"digit that has just gone", buttonModule{hold: true, digit: 8}, 3*time.Second + 200*time.Millisecond, Solved},
-		{"digit gone for good", buttonModule{hold: true, digit: 8}, 3*time.Second + 500*time.Millisecond, Strike},
-		{"wrong digit", buttonModule{hold: true, digit: 1}, 2 * time.Second, Strike},
-		{"tapped instead of held", buttonModule{hold: true, digit: 5}, 200 * time.Millisecond, Strike},
+		{"tap", buttonRound{}, 200 * time.Millisecond, Solved},
+		{"held instead of tapped", buttonRound{}, 2 * time.Second, Strike},
+		{"right digit", buttonRound{hold: true, digit: 8}, 2 * time.Second, Solved},
+		{"digit that has just gone", buttonRound{hold: true, digit: 8}, 3*time.Second + 200*time.Millisecond, Solved},
+		{"digit gone for good", buttonRound{hold: true, digit: 8}, 3*time.Second + 500*time.Millisecond, Strike},
+		{"wrong digit", buttonRound{hold: true, digit: 1}, 2 * time.Second, Strike},
+		{"tapped instead of held", buttonRound{hold: true, digit: 5}, 200 * time.Millisecond, Strike},
 	} {
 		clock := newClock(t0, 5*time.Minute)
-		c.m.Act(press, Context{Now: t0, Clock: clock})
-		if got := c.m.Act(release, Context{Now: t0.Add(c.held), Clock: clock}); got != c.want {
+		m := buttonModule{rounds: []buttonRound{c.m}}
+		m.Act(press, Context{Now: t0, Clock: clock})
+		if got := m.Act(release, Context{Now: t0.Add(c.held), Clock: clock}); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 }
 
 func TestMalformedActionsAreIgnored(t *testing.T) {
-	b := NewBomb(3, Level{Modules: len(Kinds), Seconds: 60, Kinds: Kinds}, t0)
+	b := NewBomb(3, Level{Modules: len(Kinds), Seconds: 60, Strikes: 3, Grade: 1, Kinds: Kinds}, t0)
 	for i := range b.Slots {
 		for _, a := range []string{``, `null`, `{}`, `[]`, `{"wire":-1}`, `{"wire":99}`, `{"key":-1}`, `{"key":9}`, `{"round":0,"key":"NOPE"}`, `{"press":false}`,
 			`{"move":"nowhere"}`, `{"code":"12"}`, `{"color":"pink"}`, `{"restart":true}`, `{"turn":"left"}`, `{"turn":"up","number":1}`,
 			`{"turn":"left","number":12}`, `{"bottle":"beer","level":3}`, `{"bottle":"mint"}`, `{"bottle":"mint","level":11}`, `{"round":0,"up":[true]}`, `{"mole":8}`, `{"objects":["LUNE"]}`,
-			`{"icons":["sun"]}`, `{"slices":["olive","olive","olive","glue"]}`, `{"number":"1234"}`, `{"call":0,"pick":"eat"}`, `{"turns":[0]}`,
+			`{"icons":["sun"]}`, `{"round":0,"slices":["olive","olive","olive","glue"]}`, `{"number":"1234"}`, `{"call":0,"pick":"eat"}`, `{"turns":[0]}`,
 			`{"turns":[9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9]}`, `{"round":0,"word":"NOPE"}`} {
 			if r := b.Act(i, json.RawMessage(a), t0); r != Ignored {
 				t.Errorf("slot %d, action %q: %v, want ignored", i, a, r)
@@ -595,10 +749,10 @@ func TestMazeWallsStrikeOnceAndShow(t *testing.T) {
 	bumps := 0
 	for seed := range uint64(20) {
 		rng := rand.New(rand.NewPCG(seed, 0))
-		m := newMaze(newMazePage(rng), rng)
+		m := newMaze(newMazePage(rng, 1), 1, rng)
 		start := m.pawn
 		for _, d := range directions {
-			if _, ok := step(start, d); !ok || !*m.plan.wall(start, d) {
+			if _, ok := m.plan.step(start, d); !ok || !*m.plan.wall(start, d) {
 				continue
 			}
 			for i, want := range []Result{Strike, Ignored} {

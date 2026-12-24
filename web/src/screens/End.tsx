@@ -1,3 +1,4 @@
+import { wantName } from '../modules/needies'
 import { modules } from '../modules/registry'
 import type { Award, Fatal, RoomState } from '../net/protocol'
 import { isHost, send } from '../store'
@@ -16,7 +17,11 @@ const AWARDS: Record<Award['kind'], (n: number) => [title: string, reason: strin
   fastest: (n) => ['éclair', `un module en ${plural(n, 'seconde')}`],
 }
 
-const explain = ({ kind, answer }: Fatal) => (modules[kind].explain as (a: unknown) => string)(answer)
+function explain({ kind, answer }: Fatal) {
+  if (kind === 'cooker') return 'Il fallait lâcher la vapeur de la cocotte-minute à temps.'
+  if (kind === 'baby') return `Le bébé criait ${answer.cry} : il voulait ceci : ${wantName(answer.want)}.`
+  return (modules[kind].explain as (a: unknown) => string)(answer)
+}
 
 export function End({ room }: { room: RoomState }) {
   const { result } = room
@@ -29,7 +34,7 @@ export function End({ room }: { room: RoomState }) {
       <section>
         <h1>{result.won ? 'Désamorcée\u00a0!' : 'BOUM'}</h1>
         {result.won ? (
-          <p class="sum">Il restait {duration(result.leftMs)} et {plural(result.lives, 'vie')}.</p>
+          <p class="sum">Il restait {duration(result.leftMs)} et {plural(result.level.strikes - result.strikes, 'vie')}.</p>
         ) : (
           <div class="card">
             <h2>{result.fatal ? 'Ce qu’il fallait faire' : 'Trop tard'}</h2>

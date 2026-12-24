@@ -147,6 +147,8 @@ type Command struct {
 	Level  string          `json:"level"`
 	Custom game.Level      `json:"custom"`
 	Slot   int             `json:"slot"`
+	Needy  int             `json:"needy"`
+	Gift   string          `json:"gift"` // for the needy module
 	Action json.RawMessage `json:"action"`
 }
 
@@ -204,6 +206,15 @@ func (r *Room) run(p *Player, c Command) (changed bool) {
 		}
 		r.settle()
 		return true
+	case "tend":
+		if r.phase != Playing || p != r.defuser {
+			return false
+		}
+		if r.bomb.Tend(c.Needy, c.Gift, r.now()) == game.Ignored && r.bomb.State == game.Armed {
+			return false
+		}
+		r.settle()
+		return true
 	case "wipe":
 		return r.wipe(p)
 	case "toLobby": // also stops a game in progress
@@ -240,7 +251,8 @@ func (r *Room) start() bool {
 }
 
 // settle ends the game if the bomb is no longer armed, or else plans the next
-// moment when something happens by itself: a glitch, or the end of the time.
+// moment when something happens by itself: a glitch, a needy module, or the end
+// of the time.
 func (r *Room) settle() {
 	if r.expiry != nil {
 		r.expiry.Stop()
@@ -248,7 +260,7 @@ func (r *Room) settle() {
 	now := r.now()
 	if r.bomb.Tick(now); r.bomb.State == game.Armed {
 		r.runGlitches(now)
-		bomb, wait := r.bomb, r.bomb.Clock.Until(now)
+		bomb, wait := r.bomb, r.bomb.Next(now)
 		if d, ok := r.nextGlitch(now); ok {
 			wait = min(wait, d)
 		}

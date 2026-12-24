@@ -2,11 +2,10 @@ package game
 
 import (
 	"encoding/json"
-	"fmt"
 	"math/rand/v2"
+	"slices"
+	"strconv"
 )
-
-const phoneCallers, phoneTrusted, phoneDigits = 8, 4, 4
 
 var callerNames = []string{"MAMIE JO", "PAPY JO", "TATA JO", "TONTON JO", "LE PLOMBIER", "LA PLOMBIÈRE", "LE POMPIER", "LA POMPIÈRE",
 	"INCONNU", "MASQUÉ", "LE PATRON", "LE PARRAIN"}
@@ -19,14 +18,20 @@ type Caller struct {
 
 type PhonePage struct {
 	Callers []Caller `json:"callers"`
+	noted
 }
 
-func newPhonePage(rng *rand.Rand) PhonePage {
+func newPhonePage(rng *rand.Rand, g Grade) PhonePage {
 	var p PhonePage
-	for i, name := range sample(rng, callerNames, phoneCallers) {
+	if g == maxGrade {
+		p.noted = annotate(rng, Note{Effect: Backwards})
+	}
+	for i, name := range sample(rng, callerNames, g.of(8, 10, 12)) {
 		c := Caller{Name: name}
-		if i < phoneTrusted {
-			c.Number = fmt.Sprintf("%04d", rng.IntN(10000))
+		if i < g.of(4, 5, 6) {
+			for range g.of(4, 5, 6) {
+				c.Number += strconv.Itoa(rng.IntN(10))
+			}
 		}
 		p.Callers = append(p.Callers, c)
 	}
@@ -36,14 +41,15 @@ func newPhonePage(rng *rand.Rand) PhonePage {
 
 type phoneModule struct {
 	calls    []Caller // only the last one is to be answered
+	number   string   // to dial once it is
 	at       int
 	answered bool
 }
 
-func newPhone(page PhonePage, rng *rand.Rand) *phoneModule {
+func newPhone(page PhonePage, edge Edgework, g Grade, rng *rand.Rand) *phoneModule {
 	m := &phoneModule{}
 	var trusted []Caller
-	unwanted := 1 + rng.IntN(2)
+	unwanted := 1 + rng.IntN(g.of(2, 3, 3))
 	for _, c := range sample(rng, page.Callers, len(page.Callers)) {
 		if c.Number != "" {
 			trusted = append(trusted, c)
@@ -52,17 +58,25 @@ func newPhone(page PhonePage, rng *rand.Rand) *phoneModule {
 		}
 	}
 	m.calls = append(m.calls, trusted[0])
+	digits := []byte(trusted[0].Number)
+	if page.holds(Backwards, edge) {
+		slices.Reverse(digits)
+	}
+	m.number = string(digits)
 	return m
 }
 
 func (m *phoneModule) Kind() Kind { return KindPhone }
 
 func (m *phoneModule) View() any {
-	return map[string]any{"caller": m.calls[m.at].Name, "call": m.at, "answered": m.answered}
+	return map[string]any{"caller": m.calls[m.at].Name, "call": m.at, "answered": m.answered, "digits": len(m.number)}
 }
 
 func (m *phoneModule) Answer() any {
 	c := m.calls[m.at]
+	if c.Number != "" {
+		c.Number = m.number
+	}
 	return map[string]any{"caller": c.Name, "number": c.Number, "answered": m.answered}
 }
 
@@ -77,8 +91,8 @@ func (m *phoneModule) Act(action json.RawMessage, _ Context) Result {
 	}
 	c := m.calls[m.at]
 	switch {
-	case m.answered && len(a.Number) == phoneDigits:
-		if a.Number != c.Number {
+	case m.answered && len(a.Number) == len(m.number):
+		if a.Number != m.number {
 			return Strike
 		}
 		return Solved

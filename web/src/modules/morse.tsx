@@ -1,14 +1,16 @@
 import { useEffect } from 'preact/hooks'
 import { sound } from '../sound'
-import { edgeText, ordinal } from '../text'
+import { ordinal } from '../text'
 import { CodePad } from '../ui/CodePad'
 import { useLoop } from '../ui/useLoop'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 const SHORT_MS = 250
 const LONG_MS = 1000
 const GAP_MS = 400
 const PAUSE_MS = 1700
+const START_MS = 3400 // before the first digit, if the module does not count them
 
 const Lamp = ({ lit = false }: { lit?: boolean }) => (
   <svg class={`lamp ${lit ? 'lit' : ''}`} viewBox="0 0 100 100" aria-hidden="true">
@@ -21,22 +23,24 @@ const Signal = ({ flashes }: { flashes: boolean[] }) => (
 )
 
 export const morse: ModuleUI<'morse'> = {
-  hint: 'Dis si chaque éclair est court ou long. Il y a trois chiffres, en boucle.',
+  hint: 'Dis si chaque éclair est court ou long. Les chiffres passent en boucle.',
 
   Mini: () => <Lamp />,
 
   Panel: ({ view, act }) => {
     // Before each flash the lamp is off, for longer between two digits.
+    const pause = (digit: number) => (digit || view.count ? PAUSE_MS : START_MS)
     const steps = view.signals.flatMap((signal, digit) =>
-      signal.flatMap((long, i) => [{ digit, on: false, long, ms: i ? GAP_MS : PAUSE_MS }, { digit, on: true, long, ms: long ? LONG_MS : SHORT_MS }]))
+      signal.flatMap((long, i) => [{ digit, on: false, long, ms: i ? GAP_MS : pause(digit) }, { digit, on: true, long, ms: long ? LONG_MS : SHORT_MS }]))
+      .map((s) => ({ ...s, ms: (s.ms * view.tempo) / 100 }))
     const at = useLoop(steps.map((s) => s.ms))
-    const { digit, on, long } = steps[at]!
+    const { digit, on, ms } = steps[at]!
     useEffect(() => {
-      if (on) sound.beep(long ? LONG_MS : SHORT_MS)
+      if (on) sound.beep(ms)
     }, [at])
     return (
       <div class="morse-panel">
-        <div class="lamp-box"><Lamp lit={on} /><b>{ordinal(digit + 1)} chiffre</b></div>
+        <div class="lamp-box"><Lamp lit={on} />{view.count && <b>{ordinal(digit + 1)} chiffre</b>}</div>
         <CodePad length={view.signals.length} label="Valider" onSubmit={(code) => act({ code })} />
       </div>
     )
@@ -44,12 +48,13 @@ export const morse: ModuleUI<'morse'> = {
 
   Page: ({ page }) => (
     <>
-      <h2>Le code de la lampe</h2>
-      <p>Ce n’est pas du vrai morse. Trois éclairs donnent un chiffre, et il y a trois chiffres.</p>
+      <Title>Le code de la lampe</Title>
+      <Advice rule="La plus longue pause est avant le premier chiffre.">Ce n’est pas du vrai morse : chaque groupe d’éclairs donne un chiffre.</Advice>
       <ul class="codes">{page.codes.map((c) => <li key={c.digit}><Signal flashes={c.signal} /><b class="digit">{c.digit}</b></li>)}</ul>
-      <p>Si la bombe a ceci : <b>{edgeText[page.backwards]}</b>, tape les trois chiffres à l’envers, du dernier au premier.</p>
     </>
   ),
+
+  note: () => 'tape les chiffres de la lampe à l’envers, du dernier au premier.',
 
   explain: ({ code }) => `Il fallait taper ${code}.`,
 }

@@ -6,20 +6,26 @@ import (
 	"slices"
 )
 
-const discoRounds, discoFirst = 3, 2 // rounds of 2, 3 then 4 flashes
+const discoRounds = 3 // each one shows one more flash
 
 var discoColors = []string{"red", "blue", "yellow", "white"}
 
 // DiscoPage translates the color that flashes into the one to press. There is
-// a table for each number of strikes on the bomb.
+// a table for each number of strikes on the bomb, or for each round.
 type DiscoPage struct {
-	Tables []map[string]string `json:"tables"`
+	Tables  []map[string]string `json:"tables"`
+	ByRound bool                `json:"byRound"`
+	noted
 }
 
-func newDiscoPage(rng *rand.Rand) DiscoPage {
-	var p DiscoPage
+func newDiscoPage(rng *rand.Rand, g Grade, maxStrikes int) DiscoPage {
+	p, tables := DiscoPage{}, maxStrikes
+	if g == maxGrade {
+		p.ByRound, tables = true, discoRounds
+		p.noted = annotate(rng, Note{Effect: Backwards})
+	}
 	used := [][]string{discoColors} // never the colors as they are, never the same table twice
-	for len(p.Tables) < MaxStrikes {
+	for len(p.Tables) < tables {
 		colors := sample(rng, discoColors, len(discoColors))
 		if slices.ContainsFunc(used, func(u []string) bool { return slices.Equal(u, colors) }) {
 			continue
@@ -35,24 +41,25 @@ func newDiscoPage(rng *rand.Rand) DiscoPage {
 }
 
 type discoModule struct {
-	page    DiscoPage
-	flashes []string // of the last round; each round shows one more of them
-	done    int      // rounds
-	entered int      // presses in this round
+	page      DiscoPage
+	backwards bool
+	flashes   []string // of the last round; each round shows one more of them
+	done      int      // rounds
+	entered   int      // presses in this round
 	// seen and want are the flash and the press of the last answer judged.
 	seen, want string
 }
 
-func newDisco(page DiscoPage, rng *rand.Rand) *discoModule {
-	m := &discoModule{page: page}
-	for range discoFirst + discoRounds - 1 {
+func newDisco(page DiscoPage, edge Edgework, g Grade, rng *rand.Rand) *discoModule {
+	m := &discoModule{page: page, backwards: page.holds(Backwards, edge)}
+	for range g.of(2, 3, 4) + discoRounds - 1 {
 		m.flashes = append(m.flashes, pick(rng, discoColors))
 	}
 	return m
 }
 
 func (m *discoModule) round() []string {
-	return m.flashes[:min(discoFirst+m.done, len(m.flashes))]
+	return m.flashes[:min(len(m.flashes)-discoRounds+1+m.done, len(m.flashes))]
 }
 
 func (m *discoModule) Kind() Kind { return KindDisco }
@@ -78,8 +85,15 @@ func (m *discoModule) Act(action json.RawMessage, ctx Context) Result {
 	if !slices.Contains(discoColors, a.Color) {
 		return Ignored
 	}
-	m.seen = m.round()[m.entered]
-	m.want = m.page.Tables[ctx.Strikes][m.seen]
+	at, table := m.entered, ctx.Strikes
+	if m.backwards {
+		at = len(m.round()) - 1 - m.entered
+	}
+	if m.page.ByRound {
+		table = m.done
+	}
+	m.seen = m.round()[at]
+	m.want = m.page.Tables[table][m.seen]
 	if a.Color != m.want {
 		m.entered = 0
 		return Strike

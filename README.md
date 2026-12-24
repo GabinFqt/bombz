@@ -4,7 +4,9 @@ Un jeu de désamorçage à plusieurs, dans le navigateur. Un joueur voit la bomb
 
 - De 2 à 8 joueurs, sur téléphone ou sur ordinateur, sans compte ni installation.
 - Une bombe en 3D à tourner du doigt : des modules devant et derrière, les piles, le numéro de série et le voyant sur les côtés.
-- Dix-huit modules et cinq chapitres, du tranquille à la panique totale, plus une bombe du jour et des bombes sur mesure.
+- Dix-huit modules et six chapitres, du tranquille au cauchemar, plus une bombe du jour et des bombes sur mesure.
+- Trois versions de chaque module, et un manuel de moins en moins bavard : guidé, puis sans conseils, puis sans noms et avec des pages qui ne servent à rien.
+- Des modules capricieux qui se réveillent et qu'il faut calmer en 25 secondes.
 - Des pannes en pleine partie : suie, café sur le manuel, chrono en rade, pages échangées.
 - Des règles tirées au hasard à chaque partie : impossible d'apprendre le manuel par cœur.
 - Le démineur change à chaque manche.
@@ -42,7 +44,8 @@ cd web && npm run check
 backend/
   cmd/server/        démarrage
   internal/game/     les règles, sans réseau : bombe, manuel, un fichier par module ;
-                     level.go contient les chapitres, glitch.go le tirage des pannes
+                     level.go contient les chapitres, glitch.go le tirage des pannes,
+                     grade.go les difficultés et les exceptions, needy.go les modules capricieux
   internal/room/     les salons : joueurs, rôles, chrono, pages distribuées, pannes en cours
   internal/server/   HTTP, WebSocket et fichiers statiques
 web/src/
@@ -52,7 +55,8 @@ web/src/
   sound.ts           les sons, tous synthétisés
   screens/           un fichier par écran
   bomb/              la bombe en 3D (CSS, sans moteur 3D)
-  modules/           un fichier par module : aperçu, module ouvert, page du manuel
+  modules/           un fichier par module : aperçu, module ouvert, page du manuel ;
+                     page.tsx contient ce que les pages ont en commun
 ```
 
 Trois principes :
@@ -63,6 +67,6 @@ Trois principes :
 
 ### Ajouter un module
 
-1. `backend/internal/game/` : un fichier avec sa page de manuel et le type `Module`, puis une ligne dans `module.go`, `manual.go` et un panier de `level.go`.
+1. `backend/internal/game/` : un fichier avec sa page de manuel et le type `Module`, réglé pour les trois difficultés (`grade.of(facile, corsé, infernal)`), puis une ligne dans `module.go`, `manual.go` et un panier de `level.go`.
 2. `web/src/net/protocol.ts` : la forme de ses données.
 3. `web/src/modules/` : un fichier avec ses dessins et ses textes, puis une ligne dans `registry.ts`. TypeScript signale ce qui manque.

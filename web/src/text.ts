@@ -26,11 +26,13 @@ export const directionText: Record<Direction, string> = { up: 'en haut', down: '
 export const chapters = [
   { title: 'Apprentis démineurs', text: 'Des modules simples, pour prendre le coup de main.' },
   { title: 'Ça se corse', text: 'De nouveaux modules, où il faut vraiment s’écouter.' },
-  { title: 'Sueurs froides', text: 'De la mémoire, du doigté et plus de modules.' },
-  { title: 'Rien ne va plus', text: 'Des pannes en pleine partie : suie, café, chrono en rade, pages échangées.' },
-  { title: 'Panique totale', text: 'Le manuel est coupé en deux et le chrono accélère à chaque erreur.' },
+  { title: 'Sueurs froides', text: 'Des modules plus durs, et un manuel sans un seul conseil.' },
+  { title: 'Rien ne va plus', text: 'Le manuel n’a plus de noms, et des pages ne servent à rien. En prime : des pannes, et un module capricieux.' },
+  { title: 'Panique totale', text: 'Les modules les plus durs, un manuel coupé en deux, et un chrono qui accélère à la première erreur. La deuxième est fatale.' },
+  { title: 'Cauchemar', text: 'Aucune erreur permise. Bonne chance.' },
 ]
 
+export const capitalized = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 export const ordinal = (n: number) => (n === 1 ? '1er' : `${n}e`)
 export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 
@@ -42,7 +44,7 @@ export function duration(ms: number) {
 
 const minutes = (seconds: number) => (seconds % 60 ? `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}` : `${seconds / 60} min`)
 
-export const levelText = (l: Level) => [plural(l.modules, 'module'), minutes(l.seconds), ...(l.glitches ? [plural(l.glitches, 'panne')] : [])]
+export const levelText = (l: Level) => [plural(l.modules, 'module'), minutes(l.seconds), ...(l.glitches ? [plural(l.glitches, 'panne')] : []), ...(l.needies ? [`${l.needies} capricieux`] : [])]
 
 export const dayText = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
 

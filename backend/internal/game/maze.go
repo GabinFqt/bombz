@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-const mazeSize, mazePlans, mazeMarks, mazeMinPath, mazeMaxPath = 6, 2, 2, 7, 11
+const mazeMarks = 2
 
 // MazePlan shows the walls of a maze, which the defuser cannot see. Cells are
 // numbered from left to right, then from top to bottom.
@@ -14,6 +14,8 @@ type MazePlan struct {
 	East  []bool     `json:"east"`  // is there a wall on the right of the cell?
 	South []bool     `json:"south"` // is there a wall below the cell?
 	Marks []MazeMark `json:"marks"`
+
+	size int
 }
 
 // MazeMark is a doodle that both sides see: it tells which plan is the right
@@ -28,12 +30,19 @@ type MazePage struct {
 	Plans []MazePlan `json:"plans"`
 }
 
-func newMazePage(rng *rand.Rand) MazePage {
-	p := MazePage{Size: mazeSize}
-	marks := sample(rng, glyphs, mazePlans*mazeMarks) // a doodle is only on one plan
-	for i := range mazePlans {
-		plan := newMazePlan(rng)
-		cells := rng.Perm(mazeSize * mazeSize)
+func newMazePage(rng *rand.Rand, g Grade) MazePage {
+	p := MazePage{Size: g.of(6, 6, 7)}
+	plans := g.of(2, 3, 5)
+	marks := doodles(rng, g, plans*mazeMarks) // a doodle is only on one plan
+	if g == maxGrade {
+		marks = alikeMarks(rng, plans)
+	}
+	cells := rng.Perm(p.Size * p.Size)
+	for i := range plans {
+		plan := newMazePlan(rng, p.Size)
+		if g < maxGrade {
+			cells = rng.Perm(len(cells))
+		}
 		for j := range mazeMarks {
 			plan.Marks = append(plan.Marks, MazeMark{marks[i*mazeMarks+j], cells[j]})
 		}
@@ -42,16 +51,31 @@ func newMazePage(rng *rand.Rand) MazePage {
 	return p
 }
 
+// alikeMarks makes different pairs out of four doodles: it takes both of them
+// to tell which plan is the right one.
+func alikeMarks(rng *rand.Rand, plans int) (out []Glyph) {
+	four := doodles(rng, maxGrade, 4)
+	var pairs [][]Glyph
+	for _, a := range four {
+		for _, b := range four {
+			if a != b {
+				pairs = append(pairs, []Glyph{a, b})
+			}
+		}
+	}
+	return slices.Concat(sample(rng, pairs, plans)...)
+}
+
 // newMazePlan digs a maze where exactly one path joins any two cells.
-func newMazePlan(rng *rand.Rand) MazePlan {
-	const cells = mazeSize * mazeSize
-	p := MazePlan{East: slices.Repeat([]bool{true}, cells), South: slices.Repeat([]bool{true}, cells)}
+func newMazePlan(rng *rand.Rand, size int) MazePlan {
+	cells := size * size
+	p := MazePlan{size: size, East: slices.Repeat([]bool{true}, cells), South: slices.Repeat([]bool{true}, cells)}
 	seen := make([]bool, cells)
 	var dig func(cell int)
 	dig = func(cell int) {
 		seen[cell] = true
 		for _, d := range sample(rng, directions, len(directions)) {
-			if next, ok := step(cell, d); ok && !seen[next] {
+			if next, ok := p.step(cell, d); ok && !seen[next] {
 				*p.wall(cell, d) = false
 				dig(next)
 			}
@@ -66,8 +90,8 @@ type Direction string
 var directions = []Direction{"up", "down", "left", "right"}
 
 // step returns the cell next to another one, unless it is out of the maze.
-func step(cell int, d Direction) (next int, ok bool) {
-	x, y := cell%mazeSize, cell/mazeSize
+func (p MazePlan) step(cell int, d Direction) (next int, ok bool) {
+	x, y := cell%p.size, cell/p.size
 	switch d {
 	case "up":
 		y--
@@ -80,14 +104,14 @@ func step(cell int, d Direction) (next int, ok bool) {
 	default:
 		return 0, false
 	}
-	return y*mazeSize + x, x >= 0 && y >= 0 && x < mazeSize && y < mazeSize
+	return y*p.size + x, x >= 0 && y >= 0 && x < p.size && y < p.size
 }
 
 // wall returns the wall on one side of a cell, which must not be the border.
 func (p MazePlan) wall(cell int, d Direction) *bool {
 	switch d {
 	case "up":
-		return &p.South[cell-mazeSize]
+		return &p.South[cell-p.size]
 	case "down":
 		return &p.South[cell]
 	case "left":
@@ -105,7 +129,7 @@ func (p MazePlan) path(from, to int) []Direction {
 			return nil, true
 		}
 		for _, d := range directions {
-			next, ok := step(cell, d)
+			next, ok := p.step(cell, d)
 			if !ok || next == previous || *p.wall(cell, d) {
 				continue
 			}
@@ -131,11 +155,11 @@ type mazeModule struct {
 	bumps      []mazeBump
 }
 
-func newMaze(page MazePage, rng *rand.Rand) *mazeModule {
+func newMaze(page MazePage, g Grade, rng *rand.Rand) *mazeModule {
 	m := &mazeModule{plan: pick(rng, page.Plans), bumps: []mazeBump{}}
 	for {
-		m.pawn, m.exit = rng.IntN(mazeSize*mazeSize), rng.IntN(mazeSize*mazeSize)
-		if n := len(m.plan.path(m.pawn, m.exit)); n >= mazeMinPath && n <= mazeMaxPath {
+		m.pawn, m.exit = rng.IntN(page.Size*page.Size), rng.IntN(page.Size*page.Size)
+		if n := len(m.plan.path(m.pawn, m.exit)); n >= g.of(7, 9, 11) && n <= g.of(11, 14, 18) {
 			return m
 		}
 	}
@@ -144,7 +168,7 @@ func newMaze(page MazePage, rng *rand.Rand) *mazeModule {
 func (m *mazeModule) Kind() Kind { return KindMaze }
 
 func (m *mazeModule) View() any {
-	return map[string]any{"size": mazeSize, "pawn": m.pawn, "exit": m.exit, "marks": m.plan.Marks, "bumps": m.bumps}
+	return map[string]any{"size": m.plan.size, "pawn": m.pawn, "exit": m.exit, "marks": m.plan.Marks, "bumps": m.bumps}
 }
 
 func (m *mazeModule) Answer() any {
@@ -156,7 +180,7 @@ func (m *mazeModule) Act(action json.RawMessage, _ Context) Result {
 	if json.Unmarshal(action, &a) != nil {
 		return Ignored
 	}
-	next, ok := step(m.pawn, a.Move)
+	next, ok := m.plan.step(m.pawn, a.Move)
 	if !ok {
 		return Ignored
 	}

@@ -3,6 +3,7 @@ import type { Modules } from '../net/protocol'
 import { directionText } from '../text'
 import { IconButton, Rounds } from '../ui/bits'
 import { GlyphIcon } from '../ui/GlyphIcon'
+import { Advice, Title } from './page'
 import type { ModuleUI } from './registry'
 
 type PanelProps = { view: Modules['safe']['view']; act: (action: Modules['safe']['action']) => void }
@@ -96,21 +97,24 @@ export const safe: ModuleUI<'safe'> = {
   ),
 
   Page: ({ page }) => {
-    const [even, odd] = page.leftIfEven ? ['gauche, droite, gauche', 'droite, gauche, droite'] : ['droite, gauche, droite', 'gauche, droite, gauche']
+    const turns = (first: number) => page.rows[0]!.numbers.map((_, i) => ['gauche', 'droite'][(first + i) % 2]).join(', ')
+    const [even, odd] = page.leftIfEven ? [turns(0), turns(1)] : [turns(1), turns(0)]
     return (
       <>
-        <h2>Ouvrir le coffre</h2>
-        <p>Demande le dessin gravé : sa ligne donne les trois numéros. Le sens change à chaque numéro :</p>
+        <Title>Ouvrir le coffre</Title>
+        <Advice rule="Molette :">Demande le dessin gravé : sa ligne donne les numéros. Le sens change à chaque numéro :</Advice>
         <ul class="order">
           <li>numéro de série pair : <b>{even}</b></li>
           <li>numéro de série impair : <b>{odd}</b></li>
         </ul>
         <ul class="combinations">
-          {page.rows.map((row) => <li key={row.glyph}><GlyphIcon name={row.glyph} />{row.numbers.map((n, i) => <b key={i}>{n}</b>)}</li>)}
+          {page.rows.map((row) => <li key={row.glyph} style={{ gridTemplateColumns: `1.2fr repeat(${row.numbers.length}, 1fr)` }}><GlyphIcon name={row.glyph} />{row.numbers.map((n, i) => <b key={i}>{n}</b>)}</li>)}
         </ul>
       </>
     )
   },
+
+  note: () => 'pour le coffre, prends les numéros du dernier au premier.',
 
   explain: ({ turn, number }) => `Il fallait tourner la molette ${directionText[turn]}, jusqu’au ${number}.`,
 }

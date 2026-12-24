@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 )
 
 // Edgework is what is written on the sides of the bomb. Some rules need it, so
@@ -39,7 +40,12 @@ const (
 	EdgeLightOff      EdgeTest = "lightOff"
 )
 
-var edgeTests = []EdgeTest{EdgeManyBatteries, EdgeFewBatteries, EdgeSerialEven, EdgeSerialOdd, EdgeLightOn, EdgeLightOff}
+// edgeFamilies are the tests by what they look at. Exactly one test of each holds.
+var edgeFamilies = [][]EdgeTest{
+	{EdgeManyBatteries, EdgeFewBatteries}, {EdgeSerialEven, EdgeSerialOdd}, {EdgeLightOn, EdgeLightOff},
+}
+
+var edgeTests = slices.Concat(edgeFamilies...)
 
 func (t EdgeTest) matches(e Edgework) bool {
 	switch t {

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -13,6 +14,12 @@ type Level struct {
 	Modules  int    `json:"modules"`
 	Seconds  int    `json:"seconds"`
 	Glitches int    `json:"glitches"`
+	// Needies is the number of modules that wake up now and then.
+	Needies int `json:"needies"`
+	// Strikes is the number of mistakes that blows the bomb up.
+	Strikes int         `json:"strikes"`
+	Grade   Grade       `json:"grade"`
+	Manual  ManualStyle `json:"manual"`
 	// Hurry makes the countdown run faster after each strike.
 	Hurry bool `json:"hurry"`
 	// Split cuts the manual pages in halves, if there are several experts.
@@ -29,8 +36,9 @@ const (
 	DailyID  = "daily"
 	CustomID = "custom"
 
-	maxModules  = 6
+	maxModules  = 8
 	maxGlitches = 4
+	maxStrikes  = 3
 	minSeconds  = 60
 	maxSeconds  = 15 * 60
 )
@@ -43,26 +51,48 @@ var (
 )
 
 // Levels is the story, in order.
-var Levels = []Level{
-	{ID: "1-1", Modules: 1, Seconds: 180, Kinds: easyKinds},
-	{ID: "1-2", Modules: 2, Seconds: 240, Kinds: easyKinds},
-	{ID: "1-3", Modules: 3, Seconds: 300, Kinds: easyKinds},
+var Levels = slices.Concat(
+	chapter(1, Level{Kinds: easyKinds, Strikes: 3, Grade: 1, Manual: Guided},
+		Level{Modules: 1, Seconds: 180},
+		Level{Modules: 2, Seconds: 240},
+		Level{Modules: 3, Seconds: 300},
+	),
+	chapter(2, Level{Kinds: join(easyKinds, mediumKinds), Fresh: mediumKinds, Strikes: 3, Grade: 1, Manual: Guided},
+		Level{Modules: 3, Seconds: 330},
+		Level{Modules: 4, Seconds: 390},
+		Level{Modules: 4, Seconds: 330},
+	),
+	chapter(3, Level{Kinds: Kinds, Fresh: hardKinds, Strikes: 3, Grade: 2, Manual: Bare},
+		Level{Modules: 4, Seconds: 390},
+		Level{Modules: 5, Seconds: 450},
+		Level{Modules: 5, Seconds: 390},
+	),
+	chapter(4, Level{Kinds: Kinds, Strikes: 3, Grade: 2, Manual: Blind},
+		Level{Modules: 5, Seconds: 450, Glitches: 1},
+		Level{Modules: 6, Seconds: 510, Glitches: 2, Needies: 1},
+		Level{Modules: 6, Seconds: 450, Glitches: 3, Needies: 1},
+	),
+	chapter(5, Level{Kinds: Kinds, Strikes: 2, Grade: 3, Manual: Blind, Split: true, Hurry: true},
+		Level{Modules: 6, Seconds: 510, Glitches: 2, Needies: 1},
+		Level{Modules: 7, Seconds: 570, Glitches: 3, Needies: 2},
+		Level{Modules: 8, Seconds: 600, Glitches: 4, Needies: 2},
+	),
+	chapter(6, Level{Kinds: Kinds, Strikes: 1, Grade: 3, Manual: Blind, Split: true},
+		Level{Modules: 6, Seconds: 480, Glitches: 3, Needies: 1},
+		Level{Modules: 7, Seconds: 510, Glitches: 4, Needies: 2},
+		Level{Modules: 8, Seconds: 540, Glitches: 4, Needies: 2},
+	),
+)
 
-	{ID: "2-1", Modules: 3, Seconds: 330, Kinds: join(easyKinds, mediumKinds), Fresh: mediumKinds},
-	{ID: "2-2", Modules: 4, Seconds: 390, Kinds: join(easyKinds, mediumKinds), Fresh: mediumKinds},
-	{ID: "2-3", Modules: 4, Seconds: 330, Kinds: join(easyKinds, mediumKinds), Fresh: mediumKinds},
-
-	{ID: "3-1", Modules: 4, Seconds: 390, Kinds: Kinds, Fresh: hardKinds},
-	{ID: "3-2", Modules: 5, Seconds: 420, Kinds: Kinds, Fresh: hardKinds},
-	{ID: "3-3", Modules: 5, Seconds: 360, Kinds: Kinds, Fresh: hardKinds},
-
-	{ID: "4-1", Modules: 4, Seconds: 390, Kinds: Kinds, Glitches: 1},
-	{ID: "4-2", Modules: 5, Seconds: 420, Kinds: Kinds, Glitches: 2},
-	{ID: "4-3", Modules: 5, Seconds: 390, Kinds: Kinds, Glitches: 3},
-
-	{ID: "5-1", Modules: 5, Seconds: 390, Kinds: join(mediumKinds, hardKinds), Glitches: 2, Split: true, Hurry: true},
-	{ID: "5-2", Modules: 6, Seconds: 420, Kinds: join(mediumKinds, hardKinds), Glitches: 3, Split: true, Hurry: true},
-	{ID: "5-3", Modules: 6, Seconds: 360, Kinds: join(mediumKinds, hardKinds), Glitches: 4, Split: true, Hurry: true},
+// chapter numbers its levels, and gives them what they share.
+func chapter(number int, shared Level, levels ...Level) (out []Level) {
+	for i, l := range levels {
+		next := shared
+		next.ID = fmt.Sprintf("%d-%d", number, i+1)
+		next.Modules, next.Seconds, next.Glitches, next.Needies = l.Modules, l.Seconds, l.Glitches, l.Needies
+		out = append(out, next)
+	}
+	return out
 }
 
 func join(baskets ...[]Kind) []Kind { return slices.Concat(baskets...) }
@@ -71,7 +101,10 @@ func join(baskets ...[]Kind) []Kind { return slices.Concat(baskets...) }
 func Daily(now time.Time) (Level, uint64) {
 	day := now.UTC()
 	seed := uint64(day.Year()*10000 + int(day.Month())*100 + day.Day())
-	return Level{ID: DailyID, Modules: 4, Seconds: 360, Glitches: 1, Kinds: Kinds, Date: day.Format(time.DateOnly)}, seed
+	return Level{
+		ID: DailyID, Date: day.Format(time.DateOnly), Kinds: Kinds,
+		Modules: 5, Seconds: 420, Glitches: 1, Strikes: 3, Grade: 2, Manual: Bare,
+	}, seed
 }
 
 // FindLevel returns the level of the story, or the daily one, with that id.
@@ -105,6 +138,13 @@ func Custom(wish Level) (Level, bool) {
 		Modules:  min(max(wish.Modules, 1), maxModules),
 		Seconds:  min(max(wish.Seconds, minSeconds), maxSeconds),
 		Glitches: min(max(wish.Glitches, 0), maxGlitches),
+		Needies:  min(max(wish.Needies, 0), len(needyKinds)),
+		Strikes:  min(max(wish.Strikes, 1), maxStrikes),
+		Grade:    min(max(wish.Grade, 1), maxGrade),
+		Manual:   Guided,
+	}
+	if wish.Manual == Bare || wish.Manual == Blind {
+		l.Manual = wish.Manual
 	}
 	for _, k := range Kinds {
 		if slices.Contains(wish.Kinds, k) {
