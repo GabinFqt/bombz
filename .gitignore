@@ -1,17 +1,11 @@
-# Go
-*.so
-*.dylib
+web/node_modules/
+web/dist/
+
+# go build
+backend/main
+backend/server
 *.test
 *.out
-go.work
-go.work.sum
 
-# IDE
+.DS_Store
 .vscode/
-*~
-
-
-# Build artifacts
-backend/bin/
-backend/dist/
-
