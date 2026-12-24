@@ -44,8 +44,8 @@ export type MonsterColor = 'green' | 'purple' | 'orange' | 'pink'
 export type Bottle = 'grenadine' | 'pineapple' | 'mint' | 'coconut'
 export type Pour = { bottle: Bottle; level: number }
 
-export type RelayCode = { glyph: Glyph; name: string }
-export type RelayPattern = { name: string; up: boolean[] }
+type RelayCode = { glyph: Glyph; name: string }
+type RelayPattern = { name: string; up: boolean[] }
 
 export type MoleThing = 'helmet' | 'crown' | 'mohawk' | 'glasses' | 'bow' | 'mustache'
 export type WeatherIcon = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow' | 'wind'

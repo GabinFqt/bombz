@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact'
 import type { Player } from '../net/protocol'
 
-export type Mood = 'side' | 'up' | 'angry'
+type Mood = 'side' | 'up' | 'angry'
 const PUPIL = { side: [6, 0], up: [0, -6], angry: [0, 7] } as const
 
 /** The pair of eyes that brings bombs and players to life. Drawn around 0,0. */
@@ -22,7 +22,7 @@ export function Eyes({ mood = 'side' }: { mood?: Mood }) {
   )
 }
 
-export const PLAYER_COLORS = ['#d92b26', '#1f3fd1', '#0f7a6c', '#7a3fb8', '#c2410c', '#be185d', '#475569', '#166534']
+const PLAYER_COLORS = ['#d92b26', '#1f3fd1', '#0f7a6c', '#7a3fb8', '#c2410c', '#be185d', '#475569', '#166534']
 
 export const Face = ({ color, mood }: { color: string; mood?: Mood }) => (
   <svg class="face" viewBox="-55 -55 110 110" aria-hidden="true">

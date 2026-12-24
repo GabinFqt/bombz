@@ -16,7 +16,7 @@ export const Advice = ({ rule, children }: { rule?: ComponentChildren; children:
   return text ? <p>{text}</p> : null
 }
 
-export type RuleLine = { icon?: ComponentChildren; when: string; then: ComponentChildren }
+type RuleLine = { icon?: ComponentChildren; when: string; then: ComponentChildren }
 
 /** Rules to read from top to bottom, where the first true one wins. */
 export const Rules = ({ lines }: { lines: RuleLine[] }) => (

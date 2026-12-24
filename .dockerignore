@@ -1,14 +1,7 @@
-backend/main
-backend/cmd/server/main
 .git
-.gitignore
-README.md
-DEPLOY.md
+web/node_modules
+web/dist
 *.md
 .DS_Store
 docker-compose.yml
 nginx.conf
-
-frontend
-web/node_modules
-web/dist

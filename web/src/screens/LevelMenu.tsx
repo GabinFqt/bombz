@@ -34,7 +34,7 @@ export function LevelMenu({ room }: { room: RoomState }) {
   )
 }
 
-export const Stars = ({ count }: { count: number }) => (
+const Stars = ({ count }: { count: number }) => (
   <span class="stars" role="img" aria-label={`${plural(count, 'étoile')} sur 3`}>
     {[0, 1, 2].map((i) => <svg key={i} viewBox="0 0 24 24" class={i < count ? 'on' : ''}><path d="M12 2l3 7 7 .6-5.4 4.7 1.7 7.2L12 17.6 5.7 21.5l1.7-7.2L2 9.6 9 9z" /></svg>)}
   </span>
